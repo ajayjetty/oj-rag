@@ -2,19 +2,15 @@
 
 | Part | State | Tested |
 |---|---|---|
-| Architecture | Written; approved to build by the orchestrator | n/a |
-| Corpus | 20 files, 9 source folders, no download | Ingest reads all 20; 2 scanned pages flagged unreadable |
-| Question set | 42 questions, committed before any run | n/a |
-| Ingestion and table store | Built | Free retrieval run |
-| Chunking A to D, baseline | Built | Free retrieval run, METRICS.md |
-| Hybrid search and free rerank | Built | Free retrieval run, METRICS.md |
-| Router, table agent, comparer, answerer, checker | Not built | No |
-| Answer correctness, citations, not-on-file, invented facts, model cost | Not measured | Needs a paid run |
+| Corpus, 42-question key | Done, committed before any run | n/a |
+| Reading files, table store | Built | 9 free tests pass; clean-clone install checked |
+| Chunking A to D, baseline, hybrid search | Built | Free retrieval run, METRICS.md |
+| Router, table agent, comparer, answerer, checker | Built | Dry run only (prompts built, nothing sent) |
+| `ojrag` command and README install | Built | Every README command run from a clean clone on Python 3.9.6, except `ask` with a key |
+| Answer correctness, citations, not-on-file, invented facts, model cost | Not measured | Needs the paid run |
 
-Measured (test split, 25 questions with evidence, $0): contextual chunks (D) with vector search found 99% of
-evidence in the top 5 reading 357 words; the plain baseline found 93% reading 604 words. Details and limits in METRICS.md.
+Paid run waiting for the owner: 26 test questions, estimated $7.85 on claude-opus-5-5 ($3.93 Sonnet 5.5,
+$0.20 Haiku 5.5); output tokens are assumed, see METRICS.md. It needs Python 3.10+ (this Mac has 3.9.6)
+and the Anthropic SDK 2.17.0: two downloads that need the owner's yes.
 
-Next: code the agents on the Anthropic API, a dry run with no key that prints prompts and token counts, then
-send the orchestrator the paid answer-level command with model and estimated cost.
-
-Only the owner decides: the paid answer-level run; making the repository public.
+Only the owner decides: the paid run and its model; the two downloads; making the repository public.

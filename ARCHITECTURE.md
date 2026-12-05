@@ -131,7 +131,7 @@ says TBD)", not a number.
 | **Table agent** | sub-question, table schemas | SQL, rows, cell addresses | small or mid |
 | **Comparer** | two versions of one document (picked by the router) | added, removed, changed items, each with both addresses | mid |
 | **Answerer** | question, all evidence with ids | answer text where every figure is followed by `[e3]`; a list of parts it could not answer | mid or large |
-| **Checker** | answer, evidence | per claim: supported, unsupported; unsupported figures are struck and replaced by "not on file" | small |
+| **Checker** | answer, evidence | two steps: code checks that every figure the answerer marked appears in the evidence it cites (as written or as the same number); then a model call judges each claim supported or not. Failed claims are withdrawn and the answer says "Not on file" for them | small |
 
 The comparer works on typed rows for tables (a set difference on the key column, then value changes) and
 on aligned sections for prose (clause 3 against clause 3), so "what changed" is computed, not recalled.

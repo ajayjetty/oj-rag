@@ -129,7 +129,22 @@ Questions: tune 16 (15 with evidence), test 26 (25 with evidence).
    where the top 5 holds two of three. In the design the router splits these into one sub-question per
    contract; that needs a model and is not measured yet.
 
-## Next measurement
-Answer-level run (multi-agent against baseline, on the test split): needs the router, table agent,
-answerer and checker coded. When the command exists, it goes to the orchestrator with the model and an
-estimated cost before it runs.
+## Answer-level run: built, not run
+
+The agents and the scorer are built (`eval/answers.py`); no answer has been produced by a model yet, so
+there are no answer, citation, not-on-file or invented-fact figures. The run waits for the owner's yes on
+its cost and on installing Python 3.10+ and the Anthropic SDK.
+
+Estimated cost for the 26 test questions, from `python3 eval/answers.py estimate --split test --model <m>`.
+Input tokens are estimated from a dry run of the real prompts (characters / 4). Output tokens are an
+assumption (router 1,500, table agent 1,500, comparer 4,000, answerer 4,000, checker 2,000 per call,
+thinking included), not a measurement, and they are most of the cost.
+
+| Model | Multi-agent (109 calls) | Baseline (26 calls) | Both |
+|---|---|---|---|
+| claude-opus-5-5 | $5.63 | $2.22 | $7.85 |
+| claude-sonnet-5-5 | $2.82 | $1.11 | $3.93 |
+| claude-haiku-5-5 | $0.14 | $0.06 | $0.20 |
+
+Estimated input: 138,277 tokens (multi-agent), 34,590 (baseline). Prices: Anthropic first-party list,
+USD per million tokens, as cached 2026-11-03. The real run records exact tokens and cost per call.
