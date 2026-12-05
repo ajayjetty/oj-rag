@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 (2026-12-05)
+- Answer run 1 published in METRICS.md: multi-agent 23 of 26, baseline 24 of 26, 0 invented numbers each, $2.22.
+- Fix 1 (declared first in eval/FIX-1.md): SQL columns use the printed header names and the card lists them exactly; a query naming an unknown column is refused instead of SQLite returning the name as text; the answerer may add or count stated values when asked, still never fills in or converts.
+- Free checks for fix 1 pass (eval/fix1_check.py); retrieval rerun, changes listed in METRICS.md. Paid rerun not run.
+
 ## 0.3.0 (2026-12-05)
 - Agents built on the Anthropic API with structured outputs: router, retrievers, table agent (one read-only SQL, one retry on error), comparer, answerer with evidence ids, checker (code figure check, then a model check).
 - Plain single-agent baseline for comparison.

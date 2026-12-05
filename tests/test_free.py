@@ -34,18 +34,25 @@ class Free(unittest.TestCase):
 
     def test_tbd_is_not_a_number(self):
         name = next(n for n, t in zip(self.c.table_names, self.c.tables) if t.sheet == "Stock")
-        _, rows = self.c.run_sql(f'SELECT "net", "net__text", "net__cell" FROM "{name}" WHERE "item_no" = \'QH-0104\'')
+        _, rows = self.c.run_sql(f'SELECT "Net $", "Net $__text", "Net $__cell" FROM "{name}" WHERE "Item No." = \'QH-0104\'')
         self.assertEqual(rows, [[None, "TBD", "Stock!D9"]])
 
     def test_sum_is_exact(self):
         name = next(n for n, t in zip(self.c.table_names, self.c.tables) if t.file.startswith("erp/"))
-        _, rows = self.c.run_sql(f'SELECT ROUND(SUM("quantity" * "price"), 2) FROM "{name}" WHERE "country" = \'France\'')
+        _, rows = self.c.run_sql(f'SELECT ROUND(SUM("Quantity" * "Price"), 2) FROM "{name}" WHERE "Country" = \'France\'')
         self.assertEqual(rows[0][0], 1024.29)
 
     def test_store_is_read_only(self):
         name = self.c.table_names[0]
         with self.assertRaises(Exception):
             self.c.run_sql(f'DELETE FROM "{name}"')
+
+    def test_unknown_column_refused(self):
+        name = self.c.table_names[0]
+        with self.assertRaises(Exception):
+            self.c.run_sql(f'SELECT "no such column" FROM "{name}"')
+        cols, _ = self.c.run_sql(f'SELECT COUNT(*) AS "n" FROM "{name}" ORDER BY "n"')
+        self.assertEqual(cols, ["n"])
 
     def test_figure_check(self):
         self.assertTrue(figure_in("$1,250.00", "Owed 1,250.00"))

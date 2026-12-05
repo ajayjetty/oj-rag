@@ -1,8 +1,8 @@
 # Metrics
 
-Every figure here comes from a committed run. Run `2026-12-05-retrieval`:
-`run-heavy.sh ojrag-retrieval nice -n 10 python3 eval/retrieval.py runs/2026-12-05-retrieval`, then
-`python3 eval/report.py runs/2026-12-05-retrieval/results.json`. Raw output: `runs/2026-12-05-retrieval/`
+Every figure here comes from a committed run. Retrieval run `2026-12-05-retrieval-fix1`:
+`run-heavy.sh ojrag-retrieval nice -n 15 python3 eval/retrieval.py runs/2026-12-05-retrieval-fix1`, then
+`python3 eval/report.py runs/2026-12-05-retrieval-fix1/results.json`. Raw output: `runs/2026-12-05-retrieval-fix1/`
 (results.json, per_question.jsonl). Cost: $0, no model called. Machine: one MacBook, pure Python 3.9.
 
 ## What was measured, and what was not
@@ -23,7 +23,11 @@ file. "Words read @5" shows what that costs.
 
 ## Results
 
-Ingest: 20 files, 53 prose blocks, 8 tables, 87.0 ms.
+Current code (after fix 1), run `2026-12-05-retrieval-fix1`. Fix 1 changed the table cards (exact SQL
+column names), which changes what search reads; the changes from the first run are listed under
+"Fix 1 results" below. The first run stays in `runs/2026-12-05-retrieval/`.
+
+Ingest: 20 files, 53 prose blocks, 8 tables, 75.2 ms.
 Pages with no text layer, stored as unreadable: scans/5-scanned-price-list.pdf p1; supplier-portal/6-half-scanned-price-list.pdf p2.
 Questions: tune 16 (15 with evidence), test 26 (25 with evidence).
 
@@ -31,26 +35,26 @@ Questions: tune 16 (15 with evidence), test 26 (25 with evidence).
 
 | Setting | Units | Words per unit | Recall@5 | All evidence @5 | Precision@5 | Words read @5 |
 |---|---|---|---|---|---|---|
-| A fixed size=128 overlap=0% (chosen) | 27 | 84.1 | 97% | 93% | 39% | 475.0 |
-| A fixed size=128 overlap=15% | 27 | 86.3 | 97% | 93% | 39% | 473.3 |
-| A fixed size=256 overlap=0% | 24 | 94.6 | 97% | 93% | 36% | 550.4 |
-| A fixed size=256 overlap=15% | 24 | 94.6 | 97% | 93% | 36% | 550.4 |
-| A fixed size=512 overlap=0% | 24 | 94.6 | 97% | 93% | 36% | 550.4 |
-| A fixed size=512 overlap=15% | 24 | 94.6 | 97% | 93% | 36% | 550.4 |
-| B structure max=100 heading_prefix=no | 64 | 35.5 | 91% | 87% | 33% | 294.4 |
-| B structure max=100 heading_prefix=yes (chosen) | 64 | 35.5 | 93% | 87% | 36% | 298.9 |
-| B structure max=200 heading_prefix=no | 61 | 37.2 | 91% | 87% | 33% | 324.2 |
-| B structure max=200 heading_prefix=yes | 61 | 37.2 | 93% | 87% | 36% | 322.1 |
-| B structure max=400 heading_prefix=no | 61 | 37.2 | 91% | 87% | 33% | 324.2 |
-| B structure max=400 heading_prefix=yes | 61 | 37.2 | 93% | 87% | 36% | 322.1 |
-| C parent-child child=line (chosen) | 142 | 60.5 | 91% | 87% | 33% | 312.1 |
-| C parent-child child=25 | 88 | 53.0 | 91% | 87% | 33% | 315.3 |
-| D contextual max=100 header=full (chosen) | 64 | 56.7 | 93% | 87% | 41% | 418.8 |
-| D contextual max=100 header=title | 64 | 49.6 | 93% | 87% | 40% | 368.2 |
-| D contextual max=200 header=full | 61 | 58.5 | 93% | 87% | 40% | 450.9 |
-| D contextual max=200 header=title | 61 | 51.2 | 93% | 87% | 40% | 398.7 |
-| D contextual max=400 header=full | 61 | 58.5 | 93% | 87% | 40% | 450.9 |
-| D contextual max=400 header=title | 61 | 51.2 | 93% | 87% | 40% | 398.7 |
+| A fixed size=128 overlap=0% (chosen) | 27 | 87.6 | 97% | 93% | 39% | 508.1 |
+| A fixed size=128 overlap=15% | 27 | 89.9 | 97% | 93% | 39% | 505.4 |
+| A fixed size=256 overlap=0% | 24 | 98.6 | 97% | 93% | 36% | 565.5 |
+| A fixed size=256 overlap=15% | 24 | 98.6 | 97% | 93% | 36% | 565.5 |
+| A fixed size=512 overlap=0% | 24 | 98.6 | 97% | 93% | 36% | 565.5 |
+| A fixed size=512 overlap=15% | 24 | 98.6 | 97% | 93% | 36% | 565.5 |
+| B structure max=100 heading_prefix=no | 64 | 37.0 | 91% | 87% | 33% | 307.2 |
+| B structure max=100 heading_prefix=yes (chosen) | 64 | 37.0 | 93% | 87% | 36% | 311.7 |
+| B structure max=200 heading_prefix=no | 61 | 38.8 | 91% | 87% | 33% | 337.0 |
+| B structure max=200 heading_prefix=yes | 61 | 38.8 | 93% | 87% | 36% | 334.9 |
+| B structure max=400 heading_prefix=no | 61 | 38.8 | 91% | 87% | 33% | 337.0 |
+| B structure max=400 heading_prefix=yes | 61 | 38.8 | 93% | 87% | 36% | 334.9 |
+| C parent-child child=line (chosen) | 142 | 61.2 | 91% | 87% | 33% | 321.1 |
+| C parent-child child=25 | 88 | 54.1 | 91% | 87% | 33% | 329.7 |
+| D contextual max=100 header=full (chosen) | 64 | 58.2 | 93% | 87% | 41% | 429.2 |
+| D contextual max=100 header=title | 64 | 51.1 | 93% | 87% | 40% | 381.1 |
+| D contextual max=200 header=full | 61 | 60.1 | 93% | 87% | 40% | 463.3 |
+| D contextual max=200 header=title | 61 | 52.8 | 93% | 87% | 40% | 402.9 |
+| D contextual max=400 header=full | 61 | 60.1 | 93% | 87% | 40% | 463.3 |
+| D contextual max=400 header=title | 61 | 52.8 | 93% | 87% | 40% | 402.9 |
 
 ### Search mode on the tune split (chosen setting per strategy)
 
@@ -61,12 +65,12 @@ Questions: tune 16 (15 with evidence), test 26 (25 with evidence).
 | A, hybrid | 78% | 94% | 87% |
 | A, hybrid+rerank | 93% | 97% | 93% |
 | B, bm25 | 76% | 91% | 80% |
-| B, vector | 78% | 91% | 80% |
+| B, vector | 78% | 91% | 87% |
 | B, hybrid | 76% | 91% | 80% |
 | B, hybrid+rerank | 88% | 93% | 87% |
-| C, bm25 | 73% | 91% | 80% |
+| C, bm25 | 82% | 91% | 80% |
 | C, vector | 75% | 81% | 73% |
-| C, hybrid | 80% | 91% | 80% |
+| C, hybrid | 82% | 91% | 80% |
 | C, hybrid+rerank | 89% | 91% | 87% |
 | D, bm25 | 78% | 91% | 87% |
 | D, vector | 85% | 91% | 87% |
@@ -77,23 +81,23 @@ Questions: tune 16 (15 with evidence), test 26 (25 with evidence).
 
 | Strategy, search | Recall@3 | Recall@5 | Recall@10 | All evidence @5 | Precision@5 | Words read @5 | ms per query | Index build ms |
 |---|---|---|---|---|---|---|---|---|
-| A, bm25 | 75% | 81% | 94% | 72% | 24% | 437.6 | 0.04 | 5.8 |
-| A, vector | 83% | 91% | 100% | 84% | 28% | 456.8 | 0.13 | 6.0 |
-| A, hybrid | 79% | 87% | 94% | 80% | 26% | 447.3 | 0.17 | 5.8 |
-| A, hybrid+rerank | 81% | 89% | 94% | 84% | 26% | 464.4 | 0.19 | 5.9 |
-| B, bm25 | 65% | 77% | 89% | 64% | 28% | 240.3 | 0.06 | 7.1 |
-| B, vector | 81% | 86% | 100% | 80% | 33% | 210.5 | 0.26 | 6.6 |
-| B, hybrid | 69% | 77% | 92% | 68% | 30% | 238.8 | 0.32 | 6.7 |
-| B, hybrid+rerank | 77% | 79% | 92% | 72% | 29% | 265.0 | 0.34 | 6.6 |
-| C, bm25 | 59% | 69% | 91% | 60% | 26% | 249.8 | 0.11 | 6.9 |
-| C, vector | 73% | 90% | 94% | 88% | 36% | 287.0 | 0.51 | 7.1 |
-| C, hybrid | 65% | 75% | 92% | 68% | 30% | 281.6 | 0.63 | 6.9 |
-| C, hybrid+rerank | 71% | 77% | 92% | 72% | 30% | 295.0 | 0.64 | 6.8 |
-| D, bm25 | 77% | 79% | 91% | 72% | 34% | 372.7 | 0.07 | 10.4 |
-| D, vector | 93% | 99% | 100% | 96% | 46% | 356.6 | 0.25 | 10.3 |
-| D, hybrid | 77% | 89% | 96% | 84% | 39% | 360.4 | 0.33 | 10.3 |
-| D, hybrid+rerank | 79% | 89% | 96% | 84% | 38% | 387.7 | 0.37 | 10.3 |
-| Baseline, vector | 87% | 93% | 100% | 84% | 26% | 604.3 | 0.64 | 135.2 |
+| A, bm25 | 75% | 81% | 94% | 72% | 24% | 441.3 | 0.04 | 6.1 |
+| A, vector | 83% | 91% | 100% | 84% | 28% | 464.2 | 0.13 | 6.2 |
+| A, hybrid | 77% | 87% | 94% | 80% | 26% | 456.8 | 0.17 | 6.1 |
+| A, hybrid+rerank | 79% | 89% | 94% | 84% | 26% | 474.9 | 0.18 | 6.3 |
+| B, bm25 | 65% | 77% | 89% | 64% | 28% | 245.9 | 0.06 | 6.9 |
+| B, vector | 81% | 88% | 100% | 84% | 34% | 218.8 | 0.25 | 6.9 |
+| B, hybrid | 67% | 77% | 92% | 68% | 30% | 242.6 | 0.32 | 7.0 |
+| B, hybrid+rerank | 75% | 79% | 90% | 72% | 29% | 269.9 | 0.34 | 6.9 |
+| C, bm25 | 61% | 69% | 91% | 60% | 26% | 257.0 | 0.11 | 7.0 |
+| C, vector | 73% | 94% | 94% | 92% | 37% | 296.5 | 0.59 | 7.1 |
+| C, hybrid | 65% | 79% | 92% | 72% | 30% | 296.1 | 0.63 | 7.2 |
+| C, hybrid+rerank | 71% | 81% | 92% | 76% | 31% | 310.4 | 0.63 | 7.0 |
+| D, bm25 | 77% | 79% | 91% | 72% | 34% | 379.6 | 0.07 | 10.4 |
+| D, vector | 93% | 99% | 100% | 96% | 46% | 357.5 | 0.26 | 10.6 |
+| D, hybrid | 79% | 89% | 95% | 84% | 39% | 362.2 | 0.32 | 10.2 |
+| D, hybrid+rerank | 79% | 89% | 95% | 84% | 38% | 391.4 | 0.35 | 10.4 |
+| Baseline, vector | 87% | 93% | 100% | 84% | 26% | 604.3 | 0.67 | 133.5 |
 
 ### Test split by question type (recall@5, hybrid + rerank; baseline is vector only)
 
@@ -101,14 +105,14 @@ Questions: tune 16 (15 with evidence), test 26 (25 with evidence).
 |---|---|---|---|---|---|
 | A | 100% | 80% | 75% | 92% | 100% |
 | B | 80% | 60% | 75% | 83% | 100% |
-| C | 60% | 80% | 67% | 79% | 100% |
+| C | 80% | 80% | 67% | 79% | 100% |
 | D | 100% | 80% | 75% | 92% | 100% |
 | Baseline | 100% | 90% | 92% | 79% | 100% |
 
 ## What the numbers say
 
 1. **Contextual headers (strategy D) are the best chunking here.** With vector search, D finds 99% of
-   evidence in the top 5 and all of a question's evidence on 96% of questions, while reading 357 words.
+   evidence in the top 5 and all of a question's evidence on 96% of questions, while reading 358 words.
    The plain baseline finds 93% and 84% while reading 604 words, about 1.7 times more text for the model.
    D's header (document title, version line, place) is what separates the October and November price lists.
 2. **The search mode picked on the tune split did not win on the test split.** Hybrid with rerank was best
@@ -191,3 +195,22 @@ misses are one prompt rule.
 ## Declared fix 1 (committed before the change)
 
 Full text and pass rule: [eval/FIX-1.md](eval/FIX-1.md).
+
+## Fix 1 results (free checks; the paid rerun has not run)
+
+Pass check 1, replay of every saved query from answer run 1 against the fixed store
+(`python3 eval/fix1_check.py runs/answers-1/multi.jsonl`, output in `runs/answers-1/fix1-replay.txt`):
+q10 returns 2.6 at Stock!E14; q11 returns 8.9, terms "net", at Quote!E5; q16 returns 1730.0 from 2 rows.
+No query returns a column name as a value. **Passed.**
+
+Pass check 2: a query naming a column that does not exist is refused with an error. **Passed.**
+
+Pass check 3: 10 free tests pass. Retrieval was repeated. The chosen setting for every strategy is
+unchanged. For the setting the system uses (D, hybrid + rerank) on the test split: recall@3 79% and recall@5
+89%, both unchanged; recall@10 96% to 95%; words read @5 387.7 to 391.4. Other changes on the test split at
+recall@5: B vector 86% to 88%, C vector 90% to 94%, C hybrid 75% to 79%, C hybrid + rerank 77% to 81%. The
+baseline is unchanged (it has no table cards). **Passed (changes reported).**
+
+Paid rerun: not run. Estimated from run 1's measured cost per question ($0.0625 multi-agent, $0.0231
+baseline, claude-opus-5-5): all 42 questions, as fix 1 asks, about $3.60 ($2.63 + $0.97); the 26 test
+questions only, about $2.22.

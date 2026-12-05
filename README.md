@@ -70,11 +70,12 @@ Shows the top chunks and tables with their file and page. Free, no model.
 .venv/bin/ojrag tables --corpus corpus/sources
 ```
 
-Shows each table's name, columns and types. Every column C has `C` (typed value), `C__text` (as
-printed) and `C__cell` (address).
+Shows each table's name, columns and types. SQL column names are the headers exactly as printed. Every
+column C has `C` (typed value), `C__text` (as printed) and `C__cell` (address). A query that names a
+column that does not exist is refused.
 
 ```bash
-.venv/bin/ojrag sql --corpus corpus/sources 'SELECT "country", "value_gbp_net", "value_gbp_net__cell" FROM "t2_daily_sales_2009_12_01_by_country"'
+.venv/bin/ojrag sql --corpus corpus/sources 'SELECT "Country", "Value (GBP) / Net", "Value (GBP) / Net__cell" FROM "t2_daily_sales_2009_12_01_by_country"'
 ```
 
 Runs a read-only query. Writes are refused.
@@ -94,8 +95,8 @@ nothing sent, or `--json` for the full trace. The default model is `claude-opus-
 python3 -m unittest discover -s tests
 ```
 
-Nine free checks: every file read, scans flagged, merged headers joined, "TBD" kept as not a number, an
-exact sum, the store is read-only, the figure check, a dry run sends nothing, and the scorer gives the
+Ten free checks: every file read, scans flagged, merged headers joined, "TBD" kept as not a number, an
+exact sum, the store is read-only, unknown column names refused, the figure check, a dry run sends nothing, and the scorer gives the
 key's own answers full marks.
 
 ```bash

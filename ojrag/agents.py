@@ -15,7 +15,7 @@ from . import chunk
 from .ingest import ingest
 from .llm import Ledger, Model
 from .search import Index
-from .tables import card, load
+from .tables import card, load, unknown_identifiers
 
 SEARCH_MODE = "hybrid+rerank"   # chosen on the tune split (METRICS.md)
 K = 5                           # chunks per sub-question
@@ -57,6 +57,11 @@ class Corpus:
         return []
 
     def run_sql(self, sql):
+        bad = unknown_identifiers(self.con, sql)
+        if bad:
+            # SQLite would read an unknown "name" as a text literal and return wrong data silently (fix 1).
+            raise sqlite3.OperationalError("unknown quoted name(s): " + ", ".join(bad)
+                                           + ". Use the SQL column names exactly as the table card lists them.")
         cur = self.con.execute(sql)
         cols = [c[0] for c in cur.description]
         return cols, [list(r) for r in cur.fetchall()]
@@ -121,7 +126,8 @@ Use only paths that appear in the catalog."""
 
 SQL_SYS = """You write one read-only SQLite SELECT to answer a sub-question from the tables described.
 Every source column C has three SQL columns: "C" (the typed value; NULL when the cell is blank or not a number in
-a number column), "C__text" (as printed) and "C__cell" (its address). Always select the __text and __cell columns of
+a number column), "C__text" (as printed) and "C__cell" (its address). Use the column names exactly as the card
+lists them, in double quotes. Always select the __text and __cell columns of
 every value you return, so the answer can cite cells. For sums and counts, return the aggregate and also the
 count of rows used. Quote identifiers with double quotes. Return the table you used."""
 
@@ -132,8 +138,11 @@ Use only what the evidence states."""
 ANSWER_SYS = """You answer a question using only the numbered evidence given. Rules:
 - Every figure, date, code and name in your answer is followed by the evidence id it comes from, like [e3].
 - If the evidence does not hold the answer, or a value is blank, "TBD", "TBC", "-", "on request" or on an
-  unreadable scanned page, say "Not on file" for that part and say what the files do show. Never estimate,
-  divide, convert or fill in a value the files do not state.
+  unreadable scanned page, say "Not on file" for that part and say what the files do show.
+- You may add, count or subtract values the evidence states when the question asks for a total or count, and
+  you show each value used with its citation. Never fill in a missing value, and never turn a stated value
+  into a different unit or basis the evidence does not state (for example a price per case into a price per
+  item).
 - When sources disagree, give each with its citation; do not pick one silently.
 - State units and price basis (list, net, each, per pack) as printed.
 In "claims", list each factual statement with the exact figures in it (as written in your answer) and its ids.
