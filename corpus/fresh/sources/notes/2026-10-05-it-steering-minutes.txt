@@ -1,0 +1,11 @@
+IT STEERING GROUP: MINUTES
+Meeting of 5 October 2026. Made-up Retail Group (made up, for testing).
+Attendees: Chief Information Officer (chair), IT Manager, Finance Lead.
+
+Decisions
+1. Move the helpdesk to Ashgrove Support's premium tier from 1 January 2027, at £2,600 per month.
+2. Do not renew Quillfeather Networks when the current term ends.
+
+Actions
+1. Finance Lead to chase the reissued Quillfeather invoice by 19 October 2026.
+2. IT Manager to confirm the Brackenford user count by 30 October 2026.
