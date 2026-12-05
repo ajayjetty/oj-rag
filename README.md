@@ -5,11 +5,11 @@ CSVs and emails, spread across many folders. Tables are answered by querying the
 chunks of them. Every answer cites its file and page or cell. When the files do not hold the answer,
 it says "Not on file".
 
-Status: 0.4.0. Reading files, the table store, search and all five agents are built and measured. On the
-42 development questions (run 2, claude-opus-5-5) the multi-agent system answered 40 of 42 against the
-single-agent baseline's 37 of 42. Those questions were used to fix the system, so the final proof is a fresh
-set of 33 questions on 11 unseen files, committed before any run and not yet run. See
-[METRICS.md](METRICS.md) and [STATUS.md](STATUS.md) before you depend on it.
+Status: 0.4.0. **The fresh proof failed:** on 33 unseen questions the multi-agent system answered 24
+correctly and the plain single-agent baseline 30, both with 0 invented numbers. All 9 multi-agent misses were
+right answers that its own checker deleted; a fix is proposed, not built. On the 42 development questions
+(used to fix the system, so not a clean test) it answered 40 against 37. See [METRICS.md](METRICS.md) and
+[STATUS.md](STATUS.md) before you depend on it.
 
 **Installing for a team or company: [docs/INSTALL.md](docs/INSTALL.md)** (requirements, offline install,
 key and model, what leaves your machine, security limits, troubleshooting).

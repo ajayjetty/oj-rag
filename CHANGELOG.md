@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 (2026-12-05)
+- Fresh run published as the headline in METRICS.md: multi-agent 24 of 33, baseline 30 of 33, 0 invented numbers each. The fresh proof failed.
+- Diagnosis: all 9 multi-agent misses were correct answers withdrawn by the code figure check that fix 2 allowed to delete sentences (eval/fresh_diagnosis.py).
+- eval/FIX-3-PROPOSAL.md: proposed fix and test plan. Not built.
+
 ## 0.4.0 (2026-12-05)
 - Answer run 2 published (all 42 questions): multi-agent 40 of 42, baseline 37 of 42 (official v1 scorer). Test split no longer held out.
 - Fix 2 (eval/FIX-2.md, declared first): the answer is built from sentences and a sentence the checker withdraws is left out; scorer v2 reads number words, skips days of the month and list numbers, matches exactly, and reports derived arithmetic apart from invented numbers.

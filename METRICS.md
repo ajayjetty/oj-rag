@@ -1,5 +1,22 @@
 # Metrics
 
+## Headline: the fresh proof failed (2026-12-05)
+
+On 33 fresh questions over 11 files the system had never seen, committed before the run (tag
+`fresh-set-1`), **the multi-agent system answered 24 of 33 correctly and the plain single-agent baseline 30
+of 33.** Both made 0 invented numbers. The multi-agent system cost $0.0505 per question against $0.0248 (2.0
+times) and took 12.5 s against 6.6 s. Run `runs/fresh-1/`, all calls on `claude-opus-5-5`, scorer v2, real
+cost $2.48.
+
+Cause, from the per-question records: all 9 multi-agent misses are answers the agents got right that the
+system's own checker then deleted. Fix 2 made the code figure check remove any sentence holding a figure it
+could not find, written the same way, in the cited text. It could not match "14,590.00 USD" (unit attached),
+"1 March 2011" (the data says 2011-03-01), "£30,000" (taken from the question) or a total the question asked
+for. Fix 2 went into the fresh run without a paid check on the development questions first; that was the
+mistake. Details and the proposed fix are in "Fresh run diagnosis" below.
+
+`fresh-set-1` is spent: nothing will be tuned or scored on it again.
+
 Every figure here comes from a committed run. Retrieval run `2026-12-05-retrieval-fix1`:
 `run-heavy.sh ojrag-retrieval nice -n 15 python3 eval/retrieval.py runs/2026-12-05-retrieval-fix1`, then
 `python3 eval/report.py runs/2026-12-05-retrieval-fix1/results.json`. Raw output: `runs/2026-12-05-retrieval-fix1/`
@@ -10,8 +27,8 @@ Every figure here comes from a committed run. Retrieval run `2026-12-05-retrieva
 | Metric | State |
 |---|---|
 | Retrieval recall@3, @5, @10; all evidence found; precision; words read; time | **Measured** (free, below) |
-| Answer correctness, citation correctness, "not on file" accuracy, invented-fact count | **Not measured.** Needs the agents to call a model: a paid run, sent to the orchestrator with model and cost first |
-| Cost per question | $0 for retrieval. Model cost not measured yet |
+| Answer correctness, citation correctness, "not on file" accuracy, invented-fact count | **Measured** in answer runs 1 and 2 (development questions) and the fresh run (below) |
+| Cost and time per question | **Measured** in each answer run; retrieval alone is $0 |
 | Neural embeddings, model rerank | Not measured (paid). "vector" below is TF-IDF over words and letter groups, not a neural embedding |
 
 How to read the numbers: the test split has 25 questions with evidence, so one question is 4 points of
@@ -311,7 +328,7 @@ name "8-price-update.csv" in q32). Run 2 baseline misses under v2: q15, q17, q30
 
 Code frozen for the fresh question set at tag `freeze-fresh-1`.
 
-## Fresh question set: committed, not run
+## Fresh question set
 
 33 questions on 11 new files (a different setting: IT vendors and spend), written after the freeze and
 committed at tag `fresh-set-1` before any run: [eval/fresh/README.md](eval/fresh/README.md). This is the
@@ -321,3 +338,81 @@ Estimated cost on `claude-opus-5-5`, from run 2's measured cost per question ($0
 baseline): about $3.03 for both systems ($2.25 + $0.79). A dry run of the real prompts shows the fresh
 multi-agent prompts are about 28% smaller per question than on the first corpus (4,026 against 5,610
 estimated input tokens) and the baseline's about 9% larger, so the cost should be at or under that figure.
+
+## Fresh run results (2026-12-05)
+
+Run `runs/fresh-1/` by the orchestrator, 33 questions, both systems, `claude-opus-5-5`, scored with
+`python3 eval/answers.py score --out runs/fresh-1 --scorer v2 --questions eval/fresh/questions.jsonl`.
+No refusals, no answer cut off. Tokens: multi-agent 122 calls, 245,740 input, 34,235 output; baseline 33
+calls, 99,113 input, 21,019 output. Real cost $2.48 against the $3.03 estimate.
+
+| Metric | Multi-agent | Baseline |
+|---|---|---|
+| Correct, all questions | 24 of 33 | 30 of 33 |
+| Correct, answer on file | 18 of 26 | 23 of 26 |
+| Said not on file, answer absent | 6 of 7 | 7 of 7 |
+| Said not on file, answer present (any mention) | 3 of 26 | 12 of 26 |
+| of which: not on file instead of the answer (wrong) | 1 of 26 | 3 of 26 |
+| of which: right answer plus a not-on-file note on a side point | 2 of 26 | 9 of 26 |
+| Invented numbers | 0 | 0 |
+| Citation precision | 67% | 61% |
+| Citation recall | 88% | 97% |
+| Cost, all questions | $1.67 | $0.82 |
+| Cost per question | $0.0505 | $0.0248 |
+| Seconds per question | 12.46 | 6.61 |
+
+| Question type | Multi-agent | Baseline |
+|---|---|---|
+| absent | 6 of 7 | 7 of 7 |
+| compare | 4 of 5 | 5 of 5 |
+| excel | 5 of 9 | 6 of 9 |
+| join | 4 of 6 | 6 of 6 |
+| single_doc | 5 of 6 | 6 of 6 |
+
+Wrong answers: Multi-agent: f05, f10, f11, f13, f14, f17, f18, f25, f32; Baseline: f12, f13, f14.
+
+Derived numbers (correct arithmetic on stated values, not stated in the files): multi-agent 4, baseline 16.
+
+## Fresh run diagnosis
+
+Read from `runs/fresh-1/multi.jsonl`. Every one of the 9 multi-agent misses has the right answer in the
+answerer's sentences, removed by the checker before it was shown:
+
+| Question | What the answerer wrote (withdrawn) | Why the code figure check failed it |
+|---|---|---|
+| f05 | £30,000 falls in the £10,001 to £50,000 band, approved by the Chief Information Officer | "£30,000" comes from the question, not the evidence |
+| f10 | Unpaid invoices with an amount total 10,580.00 USD | A total the question asked for; not printed in the file |
+| f11 | Paid to Nimbusline: 14,590.00 USD, and each of the three invoices | "USD" attached to every figure, so none matched as written or as a number |
+| f13 | Total net value 25,471.71 | "1 March 2011" is not in the query result, which holds 2011-03-01 |
+| f14 | Finland, 194 lines | Same: "1 March 2011" |
+| f17 | Claim on 2 June is inside the 30-day limit | "30-day" does not match "30 days" |
+| f18 | NH-0826 is 5,380.00, $180.00 above the fee | "August 2026" against "2026-08"; $180 is the asked difference |
+| f25 | February 4,990.00 against January 4,800.00 | "February 2026" against "2026-02"; the difference 190.00 |
+| f32 | Not on file: no rows for 2 March 2011 | The dates are from the question, not the evidence |
+
+The model checker withdrew 4 sentences in all (f13, f17, f27 twice); none of them decided a verdict.
+
+Counterfactual re-score, for diagnosis only (`python3 eval/fresh_diagnosis.py runs/fresh-1`, output in
+`runs/fresh-1/diagnosis.json`). These are not results: they are computed on a spent set after seeing it.
+
+| Same saved answers | Correct | Invented |
+|---|---|---|
+| As shown (official) | 24 of 33 | 0 |
+| Nothing withdrawn (the behaviour before fix 2) | 32 of 33 | 0 |
+| Only the model checker's withdrawals | 32 of 33 | 0 |
+
+The one remaining miss, f17, says "Yes ... claimed by email on Tue, 02 Jun 2026", which is right; scorer v2
+does not read the date written as "02 Jun 2026". The scorer is not changed after the fact.
+
+The baseline's 3 misses (f12, f13, f14) are all counts and sums over the 1,361 retail rows, where it said
+"not on file". The multi-agent table agent wrote correct SQL for all three.
+
+## What this says about the design
+
+- The part of the multi-agent design with measured value is the table agent: exact counts and sums over
+  whole tables, with cells cited. The baseline cannot do these (fresh f12 to f14; development q14, q15, q16).
+- The code figure check, which fix 2 allowed to delete sentences, destroyed more right answers (9) than it
+  removed wrong ones (0 on this run). The model checker has not changed a verdict in any run.
+- The extra agents cost 2.0 times as much per question and take about twice as long.
+
+Proposed fix 3 and its test plan: [eval/FIX-3-PROPOSAL.md](eval/FIX-3-PROPOSAL.md). Not built, not run.
