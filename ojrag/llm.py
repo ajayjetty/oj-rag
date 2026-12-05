@@ -46,7 +46,11 @@ class Model:
         self.dry_run = dry_run
         self._client = None
         if not dry_run:
-            import anthropic  # installed with: pip install "oj-rag[model]"
+            try:
+                import anthropic
+            except ImportError:
+                raise SystemExit('Answering needs the Anthropic SDK: pip install "oj-rag[model]", then set '
+                                 'ANTHROPIC_API_KEY. Search, tables, sql and --dry-run work without it.')
             self._client = anthropic.Anthropic()
 
     def call(self, agent, system, user, schema, effort, ledger, max_tokens=16000):
