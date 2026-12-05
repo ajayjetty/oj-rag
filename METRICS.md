@@ -196,7 +196,7 @@ misses are one prompt rule.
 
 Full text and pass rule: [eval/FIX-1.md](eval/FIX-1.md).
 
-## Fix 1 results (free checks; the paid rerun has not run)
+## Fix 1 free checks (before run 2)
 
 Pass check 1, replay of every saved query from answer run 1 against the fixed store
 (`python3 eval/fix1_check.py runs/answers-1/multi.jsonl`, output in `runs/answers-1/fix1-replay.txt`):
@@ -211,6 +211,71 @@ unchanged. For the setting the system uses (D, hybrid + rerank) on the test spli
 recall@5: B vector 86% to 88%, C vector 90% to 94%, C hybrid 75% to 79%, C hybrid + rerank 77% to 81%. The
 baseline is unchanged (it has no table cards). **Passed (changes reported).**
 
-Paid rerun: not run. Estimated from run 1's measured cost per question ($0.0625 multi-agent, $0.0231
-baseline, claude-opus-5-5): all 42 questions, as fix 1 asks, about $3.60 ($2.63 + $0.97); the 26 test
-questions only, about $2.22.
+The estimate for run 2 was about $3.60; the real cost was $3.86.
+
+## Answer run 2, after fix 1 (2026-12-05)
+
+Run `runs/answers-2/`, run by the orchestrator: all 42 questions, multi-agent and baseline, every call on
+`claude-opus-5-5`. Same scorer as run 1. No refusals, no answer cut off. Cost $3.86 (multi-agent $2.86,
+baseline $1.00). Tokens: multi-agent 158 calls, 454,835 input, 52,043 output; baseline 42 calls, 118,525
+input, 26,291 output.
+
+**The test split is no longer a clean held-out set.** Fix 1 was designed from the misses on those 26
+questions, so 26 of 26 there shows the fix worked on the failures it was built for, not how the system does
+on new questions. The 16 tune questions were not used to design fix 1 and are the fairer figure here. A fresh
+question set, written after the code is frozen, is the final proof (below).
+
+| Split | Multi-agent | Baseline |
+|---|---|---|
+| Test, 26 questions (used to design fix 1) | 26 of 26, 1 flagged number | 26 of 26, 7 flagged numbers |
+| Tune, 16 questions (not used for fix 1) | 14 of 16, 2 flagged numbers | 11 of 16, 4 flagged numbers |
+
+| Metric | Multi-agent | Baseline |
+|---|---|---|
+| Correct, all questions | 40 of 42 | 37 of 42 |
+| Correct, answer on file | 30 of 32 | 27 of 32 |
+| Said not on file, answer absent | 10 of 10 | 10 of 10 |
+| Said not on file, answer present (any mention) | 14 of 32 | 10 of 32 |
+| of which: not on file instead of the answer (wrong) | 0 of 32 | 3 of 32 |
+| of which: right answer plus a not-on-file note on a side point | 14 of 32 | 7 of 32 |
+| Invented numbers | 3 | 11 |
+| Citation precision | 72% | 66% |
+| Citation recall | 99% | 91% |
+| Cost, all questions | $2.86 | $1.00 |
+| Cost per question | $0.0681 | $0.0238 |
+| Seconds per question | 14.51 | 6.72 |
+
+| Question type | Multi-agent | Baseline |
+|---|---|---|
+| absent | 10 of 10 | 10 of 10 |
+| compare | 8 of 8 | 7 of 8 |
+| excel | 9 of 9 | 8 of 9 |
+| join | 6 of 7 | 5 of 7 |
+| single_doc | 7 of 8 | 7 of 8 |
+
+Wrong answers: Multi-agent: q04, q22; Baseline: q04, q15, q17, q22, q30.
+
+"Invented numbers" above is the run's official count: numbers in an answer that appear nowhere in the
+evidence, the question or the key. Reading each one by hand (next section) found none that is a made-up
+fact.
+
+## Run 2 diagnosis from the per-question records
+
+| Question | System | Scored | What the answer says | Cause |
+|---|---|---|---|---|
+| q04 phone price | Both | Wrong | "nine cents each, net, in packs of 200" | Right answer. The scorer does not read numbers written as words (a limit stated in eval/answers.py) |
+| q22 gate valve price | Both | Wrong | "twenty-four dollars each, net, in packs of 2" | Same: right answer, written in words |
+| q24 bolt price change | Multi | 2 flagged | "$0.18 to $0.19 ... an increase of $0.01" | $0.01 is a correct difference, not stated in the files. The code checker caught it and appended a withdrawal note, but the sentence stayed in the answer, and the note repeated the figure, so it counted twice |
+| q26 dropped items | Multi | 1 flagged | A numbered list, items 1 to 9 | "7" is a list number, not a fact |
+| q14, q29, q24, q30 | Baseline | 9 flagged | Line totals (12 x 6.95 = 83.40), differences (0.003), a sum ($430,000) | Correct arithmetic on stated values, not stated in the files |
+| q22, q32 | Baseline | 2 flagged | "27 October", "M8" style text | Day of the month, and a number inside other text |
+| q15 top product | Baseline | Wrong | "Not on file": summary sheet has no product rows | Real miss: a sum over 3,223 rows cannot be read from 5 chunks |
+| q17 lowest BW-1005 price | Baseline | Wrong | Two of three offers; Quorrin's $0.085 missing | Real miss: retrieval did not return the stock export |
+| q30 three contracts | Baseline | Wrong | "a third contract is not on file" | Real miss: retrieval returned two of three contracts |
+
+So on the tune split the multi-agent system's 2 misses are scorer misses (number words), and the baseline's 3
+real misses are the failures the design targets: sums over a table, and facts spread over several files.
+
+## Declared fix 2 (committed before the change)
+
+Full text and pass rule: [eval/FIX-2.md](eval/FIX-2.md).
