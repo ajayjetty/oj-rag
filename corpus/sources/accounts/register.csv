@@ -1,0 +1,7 @@
+Invoice,Customer,Email,Issued,Due,Owed (USD),Paid
+INV-1001,Made-up Builders Ltd,accounts@example.com,2026-09-01,2026-10-01,"1,250.00",
+INV-1002,Made-up Builders Ltd,accounts@example.com,2026-10-01,2026-10-31,480.00,
+INV-1003,Fernhill Made-up Cafe,owner@example.org,2026-10-15,2026-11-14,92.50,2026-11-10
+INV-1004,Fernhill Made-up Cafe,owner@example.org,2026-11-05,2026-12-05,210.00,
+INV-1005,Quillon Made-up Studio,,2026-08-20,2026-09-19,3000.00,
+INV-1006,Quillon Made-up Studio,,2026-11-20,2026-12-20,TBC,

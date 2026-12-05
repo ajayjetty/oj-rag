@@ -1,0 +1,8 @@
+SUPPLY CONTRACT  Ref. MSA-002
+Made-up Buyer Co. and Thornbury Made-up Parts Inc. Signed 14 May 2026.
+
+Term: from 1 June 2026. This contract renews automatically for successive one-year terms unless either party gives notice at least ninety (90) days before renewal.
+Price: $310,000 a year, which the Supplier may increase by up to 5% on each renewal.
+Payment terms: net sixty (60) days.
+Liability: the Supplier's liability is limited to $50,000.
+Governing law: the State of Delaware.
