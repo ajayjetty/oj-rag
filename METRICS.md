@@ -310,3 +310,14 @@ baseline's line totals in q14, a $430,000 sum in q30, differences in q24 and q29
 name "8-price-update.csv" in q32). Run 2 baseline misses under v2: q15, q17, q30.
 
 Code frozen for the fresh question set at tag `freeze-fresh-1`.
+
+## Fresh question set: committed, not run
+
+33 questions on 11 new files (a different setting: IT vendors and spend), written after the freeze and
+committed at tag `fresh-set-1` before any run: [eval/fresh/README.md](eval/fresh/README.md). This is the
+final proof; its results will be published here as they come, whether or not the multi-agent system wins.
+
+Estimated cost on `claude-opus-5-5`, from run 2's measured cost per question ($0.0681 multi-agent, $0.0238
+baseline): about $3.03 for both systems ($2.25 + $0.79). A dry run of the real prompts shows the fresh
+multi-agent prompts are about 28% smaller per question than on the first corpus (4,026 against 5,610
+estimated input tokens) and the baseline's about 9% larger, so the cost should be at or under that figure.

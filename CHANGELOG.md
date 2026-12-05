@@ -6,6 +6,8 @@
 - Scorer v1 tolerance error found and published: run 1 multi-agent was 22 of 26, not 23.
 - `eval/answers.py` takes `--questions` and `--corpus`, for the fresh question set.
 - Code frozen at tag freeze-fresh-1.
+- Fresh question set (33) and fresh corpus (11 files) committed at tag fresh-set-1, before any run.
+- docs/INSTALL.md: enterprise install guide.
 
 ## 0.3.1 (2026-12-05)
 - Answer run 1 published in METRICS.md: multi-agent 23 of 26, baseline 24 of 26, 0 invented numbers each, $2.22.

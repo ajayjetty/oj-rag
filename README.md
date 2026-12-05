@@ -5,9 +5,14 @@ CSVs and emails, spread across many folders. Tables are answered by querying the
 chunks of them. Every answer cites its file and page or cell. When the files do not hold the answer,
 it says "Not on file".
 
-Status: 0.3.0. Reading files, the table store, search and all five agents are built. Retrieval is
-measured on 42 questions at $0. Answer quality is not measured yet; it needs a paid run. See
+Status: 0.4.0. Reading files, the table store, search and all five agents are built and measured. On the
+42 development questions (run 2, claude-opus-5-5) the multi-agent system answered 40 of 42 against the
+single-agent baseline's 37 of 42. Those questions were used to fix the system, so the final proof is a fresh
+set of 33 questions on 11 unseen files, committed before any run and not yet run. See
 [METRICS.md](METRICS.md) and [STATUS.md](STATUS.md) before you depend on it.
+
+**Installing for a team or company: [docs/INSTALL.md](docs/INSTALL.md)** (requirements, offline install,
+key and model, what leaves your machine, security limits, troubleshooting).
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): how it works
 - [docs/DESIGN-CHOICES.md](docs/DESIGN-CHOICES.md): why, in plain words
@@ -46,9 +51,9 @@ questions with Claude as well:
 export ANTHROPIC_API_KEY=your-key
 ```
 
-Checked on 2026-12-05 from a fresh clone into a new virtual environment on macOS, Python 3.9.6, with the
-three readers already present: install, `files`, `search`, `tables`, `sql` and `ask --dry-run` all ran.
-`ask` with a key has not been run yet.
+Checked on 2026-12-05: a clean clone on macOS, Python 3.9.6 (readers already present), ran install,
+`files`, `search`, `tables`, `sql` and `ask --dry-run`; the install with `[model]` on Python 3.12.8 ran
+the two paid answer runs through the same pipeline `ask` uses.
 
 ## Use
 
@@ -95,9 +100,9 @@ nothing sent, or `--json` for the full trace. The default model is `claude-opus-
 python3 -m unittest discover -s tests
 ```
 
-Ten free checks: every file read, scans flagged, merged headers joined, "TBD" kept as not a number, an
-exact sum, the store is read-only, unknown column names refused, the figure check, a dry run sends nothing, and the scorer gives the
-key's own answers full marks.
+Eleven free checks: every file read, scans flagged, merged headers joined, "TBD" kept as not a number, an
+exact sum, the store is read-only, unknown column names refused, the figure check, a withdrawn statement is
+left out of the answer, a dry run sends nothing, and the scorer gives the key's own answers full marks.
 
 ```bash
 python3 eval/retrieval.py runs/my-run
