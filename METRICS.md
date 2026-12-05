@@ -129,22 +129,65 @@ Questions: tune 16 (15 with evidence), test 26 (25 with evidence).
    where the top 5 holds two of three. In the design the router splits these into one sub-question per
    contract; that needs a model and is not measured yet.
 
-## Answer-level run: built, not run
+## Answer-level run 1 (2026-12-05)
 
-The agents and the scorer are built (`eval/answers.py`); no answer has been produced by a model yet, so
-there are no answer, citation, not-on-file or invented-fact figures. The run waits for the owner's yes on
-its cost and on installing Python 3.10+ and the Anthropic SDK.
+Run `runs/answers-1/`, run by the orchestrator with the commands in STATUS.md history: the 26 test questions,
+multi-agent and baseline, every call on `claude-opus-5-5`. Scored by code (`eval/answers.py score`); tables
+from `python3 eval/report_answers.py runs/answers-1/scores.json`. No refusals, no answer cut off.
 
-Estimated cost for the 26 test questions, from `python3 eval/answers.py estimate --split test --model <m>`.
-Input tokens are estimated from a dry run of the real prompts (characters / 4). Output tokens are an
-assumption (router 1,500, table agent 1,500, comparer 4,000, answerer 4,000, checker 2,000 per call,
-thinking included), not a measurement, and they are most of the cost.
+**The multi-agent system did not beat the baseline.** It got 23 of 26 right against 24 of 26, cost 2.7 times
+as much per question and took twice as long. Both made 0 invented numbers and said "not on file" on all 6
+questions whose answer is absent.
 
-| Model | Multi-agent (109 calls) | Baseline (26 calls) | Both |
+| Metric | Multi-agent | Baseline |
+|---|---|---|
+| Correct, all questions | 23 of 26 | 24 of 26 |
+| Correct, answer on file | 17 of 20 | 18 of 20 |
+| Said not on file, answer absent | 6 of 6 | 6 of 6 |
+| Said not on file, answer present (any mention) | 11 of 20 | 7 of 20 |
+| of which: not on file instead of the answer (wrong) | 3 of 20 | 2 of 20 |
+| of which: right answer plus a not-on-file note on a side point | 8 of 20 | 5 of 20 |
+| Invented numbers | 0 | 0 |
+| Citation precision | 72% | 66% |
+| Citation recall | 98% | 93% |
+| Cost, all questions | $1.62 | $0.60 |
+| Cost per question | $0.0625 | $0.0231 |
+| Seconds per question | 13.67 | 6.98 |
+
+| Question type | Multi-agent | Baseline |
+|---|---|---|
+| absent | 6 of 6 | 6 of 6 |
+| compare | 5 of 5 | 5 of 5 |
+| excel | 3 of 6 | 4 of 6 |
+| join | 4 of 4 | 4 of 4 |
+| single_doc | 5 of 5 | 5 of 5 |
+
+Wrong answers: Multi-agent: q10, q11, q16; Baseline: q14, q16.
+
+Tokens: multi-agent 96 calls, 255,373 input and 30,174 output; baseline 26 calls, 68,015 input and 16,388
+output. The cost estimate before the run was $7.85; the real cost was $2.22. Input was 1.8 times the
+characters / 4 estimate and output was about one eighth of the assumed output, which is why the estimate
+was high.
+
+How to read "said not on file, answer present": the scorer counts any mention of "not on file". It splits
+into wrong answers that said "not on file" instead of the answer, and right answers that add a "not on file"
+note about a side point the question did not ask (for example q13: the right count of 166 invoices, plus
+"the number of distinct return invoices is not on file").
+
+## Why it lost: diagnosis from the per-question records
+
+| Question | System | What happened | Cause |
 |---|---|---|---|
-| claude-opus-5-5 | $5.63 | $2.22 | $7.85 |
-| claude-sonnet-5-5 | $2.82 | $1.11 | $3.93 |
-| claude-haiku-5-5 | $0.14 | $0.06 | $0.20 |
+| q10 pack weight | Multi | SQL returned the text "Wt (lbs)__text" instead of 2.6 | Table card shows column names as printed ("Wt (lbs)"), but the SQL columns are renamed ("wt_lbs"). SQLite reads an unknown double-quoted name as a text literal, so the query ran without error and returned the name itself |
+| q11 ball valve price | Multi | 0 rows | Same cause: `WHERE "Item / Name" LIKE ...` compared a literal string, matched nothing |
+| q16 total owed | Multi | SUM returned 0.0 | Same cause: `SUM("Owed (USD)")` summed a text literal |
+| q16 total owed | Baseline | Listed $1,250.00 and $480.00, then said the total is not on file | The answerer rule "never estimate, divide, convert or fill in a value" was read as a ban on adding stated figures |
+| q14 invoice total | Baseline | Listed all 8 lines, said "I have not calculated one" | Same rule |
 
-Estimated input: 138,277 tokens (multi-agent), 34,590 (baseline). Prices: Anthropic first-party list,
-USD per million tokens, as cached 2026-11-03. The real run records exact tokens and cost per call.
+All three multi-agent misses are one fault: the table agent was shown names that do not exist in the
+database. The model's reasoning was right each time; the store gave it wrong data silently. The two baseline
+misses are one prompt rule.
+
+## Declared fix 1 (committed before the change)
+
+Full text and pass rule: [eval/FIX-1.md](eval/FIX-1.md).
