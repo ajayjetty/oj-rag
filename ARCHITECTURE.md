@@ -1,6 +1,6 @@
 # OJ RAG architecture
 
-Version 0.1 (design, 2026-12-05). Nothing below is measured yet. Every measured figure will live in
+Version 0.2 (2026-12-05). Ingestion, chunking and search are built and measured for retrieval; the agents are not built yet. Every measured figure will live in
 [METRICS.md](METRICS.md), produced by a run whose log is committed next to it.
 
 ## 1. The problem in one paragraph
@@ -111,7 +111,9 @@ Spreadsheets and CSVs go to SQLite, one table per sheet region, with typed colum
 columns per value: the printed text, the cell address, and a `stated` flag (false for "TBD", "on
 request", blanks). The **table agent**:
 
-1. gets the table list with column names, types and five sample rows (never the whole table);
+1. gets a card per table: file, sheet, title rows, column names with types, notes found inside the table, and
+   the distinct values of short text columns (at most 200 per column), so a code like QH-0104 can be found by
+   search; never the whole table (added in 0.2.0, replacing "five sample rows");
 2. writes one SQL `SELECT` (read-only connection; anything else is refused by SQLite itself);
 3. runs it and gets rows back with their cell addresses;
 4. if the SQL fails, gets the error once and may write one corrected query; the attempt count is logged.

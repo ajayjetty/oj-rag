@@ -21,3 +21,11 @@ shape the key. The commit date of `eval/questions.jsonl` is earlier than any run
 
 **Why tuning and reporting use different questions.** Picking the best chunk size on the same questions we
 report would make the result look better than it is.
+
+**Why a table card lists the values of short text columns.** Search must find the right table before the
+table agent can query it. A card with only column names cannot be found by a code like QH-0104; listing the
+distinct codes and names (up to 200 per column) fixes that without putting the whole table in front of a model.
+
+**Why the search mode is chosen on the tune questions even when the test questions disagree.** Picking the
+setting that wins on the test questions would make the published figure look better than a new question
+would see. Both results are published; a larger question set will settle it.
