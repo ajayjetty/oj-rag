@@ -1,0 +1,222 @@
+"""Answer-level run: the multi-agent system and the single-agent baseline answer the questions; code scores them.
+
+Run (paid, needs the model extra and a key):
+    python3 eval/answers.py run   --system multi    --split test --out runs/<date>-answers
+    python3 eval/answers.py run   --system baseline --split test --out runs/<date>-answers
+    python3 eval/answers.py score --out runs/<date>-answers
+Free cost estimate (sends nothing):
+    python3 eval/answers.py estimate --split test
+
+Scoring rules (code, no model judge):
+  correct        every key value appears in the answer: numbers equal after removing $ and commas (money to the
+                 cent, other numbers exactly); text values as a case-insensitive substring. On absent questions,
+                 correct means the answer says "not on file".
+  not on file    on absent questions, share that say "not on file".
+  invented       numbers in the answer that appear nowhere in the evidence the system was given, the question or
+                 the key (citation ids like e3 and four-digit years are ignored).
+  citations      precision: share of cited evidence items whose address matches a key evidence item (same rules as
+                 the retrieval run); recall: share of key evidence items matched by at least one cited item.
+Limits: numbers written as words ("nine cents") are not parsed; a correct answer phrased without the key's figure
+counts as wrong.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, HERE)
+from retrieval import matches  # noqa: E402  same address rules as the retrieval run
+
+CORPUS = os.path.join(HERE, "..", "corpus", "sources")
+NUM = re.compile(r"(?<![A-Za-z0-9])-?\$?\d[\d,]*(?:\.\d+)?")
+CITE = re.compile(r"\[e\d+\]")
+
+
+def load_questions(split, ids=None):
+    with open(os.path.join(HERE, "questions.jsonl")) as f:
+        qs = [json.loads(l) for l in f if l.strip()]
+    qs = [q for q in qs if split == "all" or q["split"] == split]
+    if ids:
+        qs = [q for q in qs if q["id"] in ids]
+    return qs
+
+
+def nums(text):
+    out = []
+    for m in NUM.findall(CITE.sub(" ", text)):
+        s = m.replace("$", "").replace(",", "")
+        try:
+            out.append(float(s))
+        except ValueError:
+            pass
+    return out
+
+
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December"]
+
+
+def date_forms(iso):
+    """A key date matches when written as 2026-11-30, 30 November 2026 or November 30, 2026."""
+    y, m, d = iso.split("-")
+    mon = MONTHS[int(m) - 1]
+    return [iso, f"{int(d)} {mon} {y}", f"{mon} {int(d)}, {y}"]
+
+
+def answer_text(res):
+    a = res.get("answer") or {}
+    return a.get("answer", "") if isinstance(a, dict) else ""
+
+
+def score_one(q, res):
+    text = answer_text(res)
+    low = text.lower()
+    says_nof = "not on file" in low
+    found = nums(text)
+    if q["absent"]:
+        correct = says_nof
+    else:
+        ok = True
+        for v in q["values"]:
+            if isinstance(v["value"], (int, float)):
+                ok &= any(abs(n - v["value"]) < 0.005 for n in found)
+            elif v.get("unit") == "date":
+                ok &= any(f.lower() in low for f in date_forms(v["value"]))
+            else:
+                ok &= str(v["value"]).lower() in low
+        correct = ok
+    ev_text = " ".join(e["text"] for e in res.get("evidence", []))
+    allowed = set(nums(ev_text)) | set(nums(q["question"])) | {float(v["value"]) for v in q["values"] if isinstance(v["value"], (int, float))}
+    invented = [n for n in found if n not in allowed and not (1900 <= n <= 2100 and n == int(n))]
+    cited_ids = set(re.findall(r"\[(e\d+)\]", text))
+    a = res.get("answer") or {}
+    for c in a.get("claims", []) if isinstance(a, dict) else []:
+        cited_ids |= set(c.get("evidence_ids", []))
+    by_id = {e["id"]: e for e in res.get("evidence", [])}
+    cited = [by_id[i] for i in cited_ids if i in by_id]
+
+    def hit(e, ev):
+        if e.get("addrs"):
+            return any(matches(tuple(ad), ev) for ad in e["addrs"])
+        return e["file"] == ev["file"]  # SQL result: the table's file
+
+    prec = (sum(1 for e in cited if any(hit(e, ev) for ev in q["evidence"])) / len(cited)) if cited and q["evidence"] else None
+    rec = (sum(1 for ev in q["evidence"] if any(hit(e, ev) for e in cited)) / len(q["evidence"])) if q["evidence"] else None
+    return {"id": q["id"], "type": q["type"], "absent": q["absent"], "correct": correct, "said_not_on_file": says_nof,
+            "invented": invented, "cite_precision": prec, "cite_recall": rec,
+            "cost_usd": res.get("totals", {}).get("cost_usd"), "ms": res.get("ms"),
+            "input_tokens": res.get("totals", {}).get("input_tokens"),
+            "output_tokens": res.get("totals", {}).get("output_tokens")}
+
+
+def cmd_run(args):
+    from ojrag.agents import BaselineCorpus, Corpus, ask, ask_baseline
+    from ojrag.llm import Model
+    os.makedirs(args.out, exist_ok=True)
+    path = os.path.join(args.out, f"{args.system}.jsonl")
+    done = set()
+    if os.path.exists(path):
+        done = {json.loads(l)["id"] for l in open(path) if l.strip()}
+    model = Model(args.model)
+    corpus = Corpus(CORPUS) if args.system == "multi" else BaselineCorpus(CORPUS)
+    for q in load_questions(args.split, args.ids):
+        if q["id"] in done:
+            continue
+        res = ask(corpus, q["question"], model) if args.system == "multi" else ask_baseline(corpus, q["question"], model)
+        res["id"] = q["id"]
+        with open(path, "a") as f:
+            f.write(json.dumps(res, default=str) + "\n")
+        print(q["id"], res["totals"], flush=True)
+        time.sleep(args.pause)
+
+
+def cmd_score(args):
+    out = {}
+    for system in ("multi", "baseline"):
+        path = os.path.join(args.out, f"{system}.jsonl")
+        if not os.path.exists(path):
+            continue
+        res = {json.loads(l)["id"]: json.loads(l) for l in open(path) if l.strip()}
+        qs = [q for q in load_questions("all") if q["id"] in res]
+        rows = [score_one(q, res[q["id"]]) for q in qs]
+        present = [r for r in rows if not r["absent"]]
+        absent = [r for r in rows if r["absent"]]
+        cp = [r["cite_precision"] for r in rows if r["cite_precision"] is not None]
+        cr = [r["cite_recall"] for r in rows if r["cite_recall"] is not None]
+        out[system] = {
+            "questions": len(rows),
+            "correct": sum(r["correct"] for r in rows),
+            "correct_answerable": f"{sum(r['correct'] for r in present)} of {len(present)}",
+            "not_on_file_when_absent": f"{sum(r['said_not_on_file'] for r in absent)} of {len(absent)}",
+            "not_on_file_when_present": f"{sum(r['said_not_on_file'] for r in present)} of {len(present)}",
+            "invented_numbers": sum(len(r["invented"]) for r in rows),
+            "citation_precision": round(sum(cp) / len(cp), 3) if cp else None,
+            "citation_recall": round(sum(cr) / len(cr), 3) if cr else None,
+            "cost_usd_total": round(sum(r["cost_usd"] or 0 for r in rows), 4),
+            "cost_usd_per_question": round(sum(r["cost_usd"] or 0 for r in rows) / max(1, len(rows)), 5),
+            "seconds_per_question": round(sum(r["ms"] or 0 for r in rows) / max(1, len(rows)) / 1000, 2),
+            "by_type": {t: f"{sum(r['correct'] for r in rows if r['type'] == t)} of {sum(1 for r in rows if r['type'] == t)}"
+                        for t in sorted({r["type"] for r in rows})},
+            "per_question": rows,
+        }
+    json.dump(out, open(os.path.join(args.out, "scores.json"), "w"), indent=1)
+    print(json.dumps({s: {k: v for k, v in d.items() if k != "per_question"} for s, d in out.items()}, indent=1))
+
+
+# Output tokens per call are not knowable before a run (thinking is billed as output). These are planning
+# assumptions, stated in the estimate, not measurements.
+ASSUMED_OUTPUT = {"router": 1500, "table": 1500, "comparer": 4000, "answerer": 4000, "checker": 2000}
+
+
+def cmd_estimate(args):
+    from ojrag.agents import BaselineCorpus, Corpus, ask, ask_baseline
+    from ojrag.llm import PRICES, Model
+    qs = load_questions(args.split, args.ids)
+    m = Model(args.model, dry_run=True)
+    pin, pout = PRICES[args.model]
+    report = {}
+    for system in ("multi", "baseline"):
+        corpus = Corpus(CORPUS) if system == "multi" else BaselineCorpus(CORPUS)
+        tin = tout = calls = 0
+        for q in qs:
+            res = ask(corpus, q["question"], m, dry_run=True) if system == "multi" else ask_baseline(corpus, q["question"], m, dry_run=True)
+            ledger = res["ledger"]
+            if system == "multi" and q["type"] == "compare":
+                # The comparer runs on compare questions; its input is both files whole.
+                ledger = ledger + [{"agent": "comparer", "input_tokens": 1500}]
+            for c in ledger:
+                tin += c["input_tokens"]
+                tout += ASSUMED_OUTPUT[c["agent"]]
+                calls += 1
+        report[system] = {"questions": len(qs), "calls": calls, "input_tokens_est": tin, "output_tokens_assumed": tout,
+                          "cost_usd_est": round(tin * pin / 1e6 + tout * pout / 1e6, 2)}
+    report["model"] = args.model
+    report["method"] = ("input tokens = prompt characters / 4 from a dry run of the real prompts; output tokens assumed "
+                        f"per call {ASSUMED_OUTPUT}; prices USD per million tokens {PRICES[args.model]}")
+    print(json.dumps(report, indent=1))
+
+
+def main():
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name in ("run", "estimate"):
+        s = sub.add_parser(name)
+        s.add_argument("--split", default="test", choices=["test", "tune", "all"])
+        s.add_argument("--ids", nargs="*")
+        s.add_argument("--model", default=os.environ.get("OJRAG_MODEL", "claude-opus-5-5"))
+        if name == "run":
+            s.add_argument("--system", required=True, choices=["multi", "baseline"])
+            s.add_argument("--out", required=True)
+            s.add_argument("--pause", type=float, default=1.0, help="seconds between questions (keeps load low)")
+    s = sub.add_parser("score")
+    s.add_argument("--out", required=True)
+    a = p.parse_args()
+    {"run": cmd_run, "score": cmd_score, "estimate": cmd_estimate}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

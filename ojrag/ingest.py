@@ -156,7 +156,8 @@ def read_eml(path, rel):
 # ---------------------------------------------------------------- TXT (contracts)
 def read_txt(path, rel):
     d = Doc(rel, "text")
-    lines = [l.rstrip() for l in open(path, encoding="utf-8").read().splitlines()]
+    with open(path, encoding="utf-8") as f:
+        lines = [l.rstrip() for l in f.read().splitlines()]
     title = " ".join(l for l in lines[:2] if l)
     for i, l in enumerate(lines, 1):
         if l.strip():

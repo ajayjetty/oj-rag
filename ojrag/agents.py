@@ -1,0 +1,322 @@
+"""The agents and the pipeline that runs them for one question.
+
+    router -> retrievers (search code) + table agent (SQL) + comparer -> answerer -> checker
+
+Every agent is one Claude call with a JSON schema. Evidence ids (e1, e2, ...) are given by code; the
+answerer can only cite ids it was given. Code never reads the meaning of words to decide what runs: the
+router's typed plan decides.
+"""
+import json
+import re
+import sqlite3
+import time
+
+from . import chunk
+from .ingest import ingest
+from .llm import Ledger, Model
+from .search import Index
+from .tables import card, load
+
+SEARCH_MODE = "hybrid+rerank"   # chosen on the tune split (METRICS.md)
+K = 5                           # chunks per sub-question
+K_PER_FILE = 2                  # extra chunks from each file the router names
+
+
+# ------------------------------------------------------------------ corpus
+class Corpus:
+    """Everything read from one folder: prose units (strategy D), the search index, and the table store."""
+
+    def __init__(self, root, max_words=100, header="full"):
+        t = time.perf_counter()
+        self.root = root
+        self.docs = ingest(root)
+        self.units = chunk.contextual(self.docs, max_words, header)
+        self.index = Index(self.units)
+        self.tables = [t_ for d in self.docs for t_ in d.tables]
+        self.con, self.table_names = load(self.tables)
+        self.con.execute("PRAGMA query_only = ON")
+        self.cards = {n: card(t_, n) for t_, n in zip(self.tables, self.table_names)}
+        self.build_ms = (time.perf_counter() - t) * 1000
+
+    def catalog(self):
+        """What the router sees: one line per file, and one line per table."""
+        lines = []
+        for d in self.docs:
+            title = next((b.doc_title for b in d.blocks if b.doc_title), "")
+            unread = [b.loc for b in d.blocks if b.unreadable]
+            extra = f" (unreadable scanned pages: {', '.join(unread)})" if unread else ""
+            lines.append(f"- {d.file} [{d.kind}] {title[:160]}{extra}")
+        for n, t in zip(self.table_names, self.tables):
+            lines.append(f"- table {n}: {t.file} sheet {t.sheet}, {len(t.rows)} rows, columns: {', '.join(t.columns)}")
+        return "\n".join(lines)
+
+    def file_blocks(self, file):
+        for d in self.docs:
+            if d.file == file:
+                return d.blocks
+        return []
+
+    def run_sql(self, sql):
+        cur = self.con.execute(sql)
+        cols = [c[0] for c in cur.description]
+        return cols, [list(r) for r in cur.fetchall()]
+
+
+# ------------------------------------------------------------------ schemas
+ROUTER_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["sub_questions", "compare", "files"],
+    "properties": {
+        "sub_questions": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["text", "target"],
+            "properties": {"text": {"type": "string"}, "target": {"type": "string", "enum": ["documents", "tables"]}}}},
+        "compare": {"type": "array", "items": {"type": "string"},
+                    "description": "Exactly two file paths to compare, or empty."},
+        "files": {"type": "array", "items": {"type": "string"},
+                  "description": "File paths from the catalog most likely to hold the answer."},
+    },
+}
+
+SQL_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["sql", "table"],
+    "properties": {"sql": {"type": "string"}, "table": {"type": "string"}},
+}
+
+COMPARE_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["added", "removed", "changed", "unchanged"],
+    "properties": {k: {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["item", "detail", "evidence_ids"],
+        "properties": {"item": {"type": "string"}, "detail": {"type": "string"},
+                       "evidence_ids": {"type": "array", "items": {"type": "string"}}}}}
+        for k in ("added", "removed", "changed", "unchanged")},
+}
+
+ANSWER_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["answer", "claims", "not_on_file"],
+    "properties": {
+        "answer": {"type": "string"},
+        "claims": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["text", "figures", "evidence_ids"],
+            "properties": {"text": {"type": "string"}, "figures": {"type": "array", "items": {"type": "string"}},
+                           "evidence_ids": {"type": "array", "items": {"type": "string"}}}}},
+        "not_on_file": {"type": "array", "items": {"type": "string"}},
+    },
+}
+
+CHECK_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["verdicts"],
+    "properties": {"verdicts": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["claim_index", "supported", "reason"],
+        "properties": {"claim_index": {"type": "integer"}, "supported": {"type": "boolean"},
+                       "reason": {"type": "string"}}}}},
+}
+
+# ------------------------------------------------------------------ prompts
+ROUTER_SYS = """You plan how to answer a question from a company's files. You see a catalog of files and tables.
+Split the question into sub-questions. Use target "tables" when the answer needs values, sums, counts or filters
+from a table; "documents" otherwise. When a question needs the same fact from several files (for example every
+contract), write one sub-question per file. When the question asks what changed between two versions of a
+document, put the two file paths in "compare". List in "files" the catalog paths most likely to hold the answer.
+Use only paths that appear in the catalog."""
+
+SQL_SYS = """You write one read-only SQLite SELECT to answer a sub-question from the tables described.
+Every source column C has three SQL columns: "C" (the typed value; NULL when the cell is blank or not a number in
+a number column), "C__text" (as printed) and "C__cell" (its address). Always select the __text and __cell columns of
+every value you return, so the answer can cite cells. For sums and counts, return the aggregate and also the
+count of rows used. Quote identifiers with double quotes. Return the table you used."""
+
+COMPARE_SYS = """You compare two versions of a document, given as numbered evidence. List items added, removed,
+changed (with before and after) and, when asked about, unchanged. Each entry cites the evidence ids it comes from.
+Use only what the evidence states."""
+
+ANSWER_SYS = """You answer a question using only the numbered evidence given. Rules:
+- Every figure, date, code and name in your answer is followed by the evidence id it comes from, like [e3].
+- If the evidence does not hold the answer, or a value is blank, "TBD", "TBC", "-", "on request" or on an
+  unreadable scanned page, say "Not on file" for that part and say what the files do show. Never estimate,
+  divide, convert or fill in a value the files do not state.
+- When sources disagree, give each with its citation; do not pick one silently.
+- State units and price basis (list, net, each, per pack) as printed.
+In "claims", list each factual statement with the exact figures in it (as written in your answer) and its ids.
+In "not_on_file", list each part of the question the evidence does not answer."""
+
+CHECK_SYS = """You check an answer against its evidence. For each claim, decide whether the cited evidence states it.
+A claim is unsupported if it adds a figure, unit, basis or conclusion the evidence does not state."""
+
+
+def _evidence_text(ev):
+    return "\n\n".join(f"[{e['id']}] ({e['file']}, {e['loc']})\n{e['text']}" for e in ev)
+
+
+def _norm_num(s):
+    s = s.replace(",", "").replace("$", "").strip()
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+NUM_IN_TEXT = re.compile(r"-?\$?\d[\d,]*\.?\d*")
+
+
+def figure_in(fig, text):
+    """Code check: a figure the model marked is supported when it appears in the cited text, either as
+    written or as the same number (so "$1,250.00" matches "1,250.00" and "1250.0")."""
+    if fig.lower() in text.lower():
+        return True
+    n = _norm_num(fig)
+    if n is None:
+        return False
+    return any(_norm_num(m) == n for m in NUM_IN_TEXT.findall(text))
+
+
+# ------------------------------------------------------------------ pipeline
+def ask(corpus, question, model=None, dry_run=False, use_model_checker=True):
+    model = model or Model(dry_run=dry_run)
+    ledger = Ledger()
+    t0 = time.perf_counter()
+    trace = {"question": question}
+
+    # 1. Router
+    plan = model.call("router", ROUTER_SYS, f"Catalog:\n{corpus.catalog()}\n\nQuestion: {question}",
+                      ROUTER_SCHEMA, "low", ledger)
+    if plan is None:  # dry run: plan as if one document sub-question and one table sub-question
+        plan = {"sub_questions": [{"text": question, "target": "documents"}, {"text": question, "target": "tables"}],
+                "compare": [], "files": []}
+    trace["plan"] = plan
+
+    evidence, seen = [], set()
+
+    def add_unit(u):
+        key = u.uid.split("|parent=")[-1]
+        if key in seen:
+            return
+        seen.add(key)
+        a = u.addrs[0]
+        evidence.append({"id": f"e{len(evidence) + 1}", "file": u.file, "loc": a[1] if u.kind == "prose" else f"table card {a[4]}",
+                         "text": u.read_text, "addrs": u.addrs})
+
+    # 2. Retrievers: one search per document sub-question, plus the best chunks of each named file.
+    for sq in plan.get("sub_questions", []):
+        if sq["target"] == "documents":
+            for u in corpus.index.search(sq["text"], SEARCH_MODE, K):
+                if u.kind == "prose":
+                    add_unit(u)
+    for f in plan.get("files", []):
+        sub = [u for u in corpus.units if u.file == f and u.kind == "prose"]
+        if sub:
+            for u in Index(sub).search(question, SEARCH_MODE, K_PER_FILE):
+                add_unit(u)
+
+    # 3. Table agent: one SQL per table sub-question; one retry with the error.
+    trace["sql"] = []
+    for sq in plan.get("sub_questions", []):
+        if sq["target"] != "tables" or not corpus.cards:
+            continue
+        cards = "\n\n".join(corpus.cards.values())
+        user = f"Tables:\n{cards}\n\nSub-question: {sq['text']}"
+        out = model.call("table", SQL_SYS, user, SQL_SCHEMA, "low", ledger)
+        if out is None or out.get("_refused") or out.get("_cut_off"):
+            continue
+        for attempt in (1, 2):
+            try:
+                cols, rows = corpus.run_sql(out["sql"])
+                text = json.dumps({"sql": out["sql"], "columns": cols, "rows": rows}, default=str)
+                evidence.append({"id": f"e{len(evidence) + 1}", "file": _table_file(corpus, out["table"]),
+                                 "loc": f"query on {out['table']}", "text": text, "addrs": []})
+                trace["sql"].append({"sql": out["sql"], "rows": len(rows), "attempt": attempt})
+                break
+            except sqlite3.Error as err:
+                trace["sql"].append({"sql": out["sql"], "error": str(err), "attempt": attempt})
+                if attempt == 2:
+                    break
+                out = model.call("table", SQL_SYS, user + f"\n\nYour SQL failed: {err}\nSQL was: {out['sql']}",
+                                 SQL_SCHEMA, "low", ledger)
+                if out is None or out.get("_refused") or out.get("_cut_off"):
+                    break
+
+    # 4. Comparer: both files whole, as evidence.
+    comparison = None
+    files = plan.get("compare", [])
+    if len(files) == 2:
+        comp_ev = []
+        for f in files:
+            for b in corpus.file_blocks(f):
+                e = {"id": f"e{len(evidence) + 1}", "file": f, "loc": b.loc, "text": b.text,
+                     "addrs": [(b.file, b.loc, b.page, b.heading, "")]}
+                evidence.append(e)
+                comp_ev.append(e)
+        comparison = model.call("comparer", COMPARE_SYS,
+                                f"Question: {question}\n\nEvidence:\n{_evidence_text(comp_ev)}",
+                                COMPARE_SCHEMA, "medium", ledger)
+    trace["comparison"] = comparison
+
+    # 5. Answerer
+    user = f"Question: {question}\n\nEvidence:\n{_evidence_text(evidence)}"
+    if comparison and not comparison.get("_refused"):
+        user += "\n\nComparison already made from this evidence:\n" + json.dumps(comparison)
+    ans = model.call("answerer", ANSWER_SYS, user, ANSWER_SCHEMA, "medium", ledger)
+
+    # 6. Checker: code check on every marked figure, then the model check on each claim.
+    check = {"figure_failures": [], "model_unsupported": []}
+    if ans and not ans.get("_refused") and not ans.get("_cut_off"):
+        by_id = {e["id"]: e for e in evidence}
+        for i, c in enumerate(ans["claims"]):
+            cited = " ".join(by_id[x]["text"] for x in c["evidence_ids"] if x in by_id)
+            for fig in c["figures"]:
+                if not figure_in(fig, cited):
+                    check["figure_failures"].append({"claim_index": i, "figure": fig})
+        if use_model_checker and ans["claims"]:
+            claims = "\n".join(f"{i}. {c['text']} (cites {', '.join(c['evidence_ids'])})" for i, c in enumerate(ans["claims"]))
+            v = model.call("checker", CHECK_SYS, f"Claims:\n{claims}\n\nEvidence:\n{_evidence_text(evidence)}",
+                           CHECK_SCHEMA, "low", ledger)
+            if v and not v.get("_refused") and not v.get("_cut_off"):
+                check["model_unsupported"] = [x for x in v["verdicts"] if not x["supported"]]
+        bad = {f["claim_index"] for f in check["figure_failures"]} | {x["claim_index"] for x in check["model_unsupported"]}
+        if bad:
+            ans["removed_claims"] = [ans["claims"][i]["text"] for i in sorted(bad) if i < len(ans["claims"])]
+            ans["answer"] += "\n\nChecker: these statements were not supported by the cited files and are withdrawn: " + \
+                "; ".join(ans["removed_claims"]) + ". Not on file."
+    elif dry_run:
+        # Dry run: count the checker prompt too, at the size the answer's evidence implies.
+        model.call("checker", CHECK_SYS, f"Claims:\n(about 400 characters)\n\nEvidence:\n{_evidence_text(evidence)}",
+                   CHECK_SCHEMA, "low", ledger)
+
+    trace["check"] = check
+    return {"question": question, "answer": ans, "evidence": [{k: v for k, v in e.items() if k != "addrs"} | {"addrs": [list(a) for a in e["addrs"]]} for e in evidence],
+            "trace": trace, "ledger": ledger.calls, "totals": ledger.totals(),
+            "ms": round((time.perf_counter() - t0) * 1000, 1)}
+
+
+def _table_file(corpus, name):
+    for n, t in zip(corpus.table_names, corpus.tables):
+        if n == name:
+            return t.file
+    return name
+
+
+# ------------------------------------------------------------------ baseline
+BASELINE_SYS = ANSWER_SYS
+
+
+class BaselineCorpus:
+    """Plain single-agent RAG: fixed 512-word chunks over everything (tables flattened to text), top 5 by vector."""
+
+    def __init__(self, root):
+        self.docs = ingest(root)
+        self.units = chunk.baseline(self.docs)
+        self.index = Index(self.units)
+
+
+def ask_baseline(bc, question, model=None, dry_run=False):
+    model = model or Model(dry_run=dry_run)
+    ledger = Ledger()
+    t0 = time.perf_counter()
+    evidence = []
+    for u in bc.index.search(question, "vector", 5):
+        a = u.addrs[0]
+        evidence.append({"id": f"e{len(evidence) + 1}", "file": u.file, "loc": a[1], "text": u.read_text,
+                         "addrs": [list(x) for x in u.addrs]})
+    ans = model.call("answerer", BASELINE_SYS, f"Question: {question}\n\nEvidence:\n{_evidence_text(evidence)}",
+                     ANSWER_SCHEMA, "medium", ledger)
+    return {"question": question, "answer": ans, "evidence": evidence, "ledger": ledger.calls,
+            "totals": ledger.totals(), "ms": round((time.perf_counter() - t0) * 1000, 1)}
