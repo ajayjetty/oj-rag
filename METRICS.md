@@ -139,7 +139,8 @@ Run `runs/answers-1/`, run by the orchestrator with the commands in STATUS.md hi
 multi-agent and baseline, every call on `claude-opus-5-5`. Scored by code (`eval/answers.py score`); tables
 from `python3 eval/report_answers.py runs/answers-1/scores.json`. No refusals, no answer cut off.
 
-**The multi-agent system did not beat the baseline.** It got 23 of 26 right against 24 of 26, cost 2.7 times
+**The multi-agent system did not beat the baseline.** It got 23 of 26 right against 24 of 26 (22 of 26 once
+the scorer error found later is corrected; see "Fix 2 results"), cost 2.7 times
 as much per question and took twice as long. Both made 0 invented numbers and said "not on file" on all 6
 questions whose answer is absent.
 
@@ -279,3 +280,33 @@ real misses are the failures the design targets: sums over a table, and facts sp
 ## Declared fix 2 (committed before the change)
 
 Full text and pass rule: [eval/FIX-2.md](eval/FIX-2.md).
+
+## Fix 2 results (free checks)
+
+1. 11 free tests pass, including the new one: a sentence that fails the figure check is left out of the
+   answer, which ends "1 statement withdrawn: the cited files do not state it." **Passed.**
+2. Scorer v2 re-score of runs 1 and 2 (no model call; `python3 eval/answers.py score --out runs/<run>
+   --scorer v2`, files `scores-v2.json`). q04 and q22 score correct for both systems in run 2; the q26 list
+   number is no longer counted. **Passed.**
+3. A dry run of 3 questions completes with the sentence format. **Passed.**
+
+**A scoring error in the official figures, found while building v2.** Scorer v1 accepted a number within
+0.005 of the key. Checked with exact matching, two v1 verdicts change:
+- Run 1, multi-agent q29 was scored correct but was wrong: its query on the stock export returned no rows
+  (the same column-name fault as q10, q11 and q16) and it gave only the CSV's 0.024; v1 matched 0.024 to the
+  key's 0.021. Run 1 multi-agent is **22 of 26**, not 23.
+- Run 2, multi-agent q17 was scored correct only through the tolerance (0.09 near the key's 0.085). Read
+  exactly, with number words, the answer does state 0.07, 0.085 and nine cents, and is correct.
+The official v1 files are left as they were; the corrected counts are the v2 re-scores below.
+
+| Re-score with scorer v2 | Multi-agent | Baseline |
+|---|---|---|
+| Run 1, 26 test questions | 22 of 26; invented 0; derived 0 | 24 of 26; invented 0; derived 0 |
+| Run 2, all 42 questions | 42 of 42; invented 0; derived 2 | 39 of 42; invented 0; derived 10 |
+
+"Derived" numbers are correct arithmetic on stated values that the files do not state themselves (run 2:
+the multi-agent's $0.01 price change in q24, which fix 2 now removes when the checker withdraws it; the
+baseline's line totals in q14, a $430,000 sum in q30, differences in q24 and q29, and an "8" from the file
+name "8-price-update.csv" in q32). Run 2 baseline misses under v2: q15, q17, q30.
+
+Code frozen for the fresh question set at tag `freeze-fresh-1`.

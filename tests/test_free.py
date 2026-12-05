@@ -8,7 +8,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "eval"))
 
-from ojrag.agents import Corpus, ask, figure_in  # noqa: E402
+from ojrag.agents import Corpus, ask, figure_in, finish_answer  # noqa: E402
 from ojrag.llm import Model  # noqa: E402
 import answers  # noqa: E402
 
@@ -57,6 +57,15 @@ class Free(unittest.TestCase):
     def test_figure_check(self):
         self.assertTrue(figure_in("$1,250.00", "Owed 1,250.00"))
         self.assertFalse(figure_in("$20.08", "$1,204.50 per case of 60"))
+
+    def test_withdrawn_sentence_left_out(self):
+        raw = {"sentences": [{"text": "It rose from $0.18 to $0.19 [e1].", "figures": ["$0.18", "$0.19"], "evidence_ids": ["e1"]},
+                             {"text": "That is $0.01 more [e1].", "figures": ["$0.01"], "evidence_ids": ["e1"]}],
+               "not_on_file": []}
+        a = finish_answer(raw, {1})
+        self.assertNotIn("0.01", a["answer"])
+        self.assertTrue(a["answer"].endswith("1 statement withdrawn: the cited files do not state it."))
+        self.assertEqual(a["withdrawn"], ["That is $0.01 more [e1]."])
 
     def test_dry_run_sends_nothing(self):
         res = ask(self.c, "What is the price of QH-0104?", Model(dry_run=True), dry_run=True)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 (2026-12-05)
+- Answer run 2 published (all 42 questions): multi-agent 40 of 42, baseline 37 of 42 (official v1 scorer). Test split no longer held out.
+- Fix 2 (eval/FIX-2.md, declared first): the answer is built from sentences and a sentence the checker withdraws is left out; scorer v2 reads number words, skips days of the month and list numbers, matches exactly, and reports derived arithmetic apart from invented numbers.
+- Scorer v1 tolerance error found and published: run 1 multi-agent was 22 of 26, not 23.
+- `eval/answers.py` takes `--questions` and `--corpus`, for the fresh question set.
+- Code frozen at tag freeze-fresh-1.
+
 ## 0.3.1 (2026-12-05)
 - Answer run 1 published in METRICS.md: multi-agent 23 of 26, baseline 24 of 26, 0 invented numbers each, $2.22.
 - Fix 1 (declared first in eval/FIX-1.md): SQL columns use the printed header names and the card lists them exactly; a query naming an unknown column is refused instead of SQLite returning the name as text; the answerer may add or count stated values when asked, still never fills in or converts.

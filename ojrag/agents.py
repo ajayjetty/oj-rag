@@ -97,10 +97,9 @@ COMPARE_SCHEMA = {
 }
 
 ANSWER_SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": ["answer", "claims", "not_on_file"],
+    "type": "object", "additionalProperties": False, "required": ["sentences", "not_on_file"],
     "properties": {
-        "answer": {"type": "string"},
-        "claims": {"type": "array", "items": {
+        "sentences": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": ["text", "figures", "evidence_ids"],
             "properties": {"text": {"type": "string"}, "figures": {"type": "array", "items": {"type": "string"}},
                            "evidence_ids": {"type": "array", "items": {"type": "string"}}}}},
@@ -145,11 +144,37 @@ ANSWER_SYS = """You answer a question using only the numbered evidence given. Ru
   item).
 - When sources disagree, give each with its citation; do not pick one silently.
 - State units and price basis (list, net, each, per pack) as printed.
-In "claims", list each factual statement with the exact figures in it (as written in your answer) and its ids.
+Write the answer as "sentences", in reading order. Each sentence carries the exact figures it contains (as
+written in it) and the evidence ids it rests on. A list item is one sentence starting with "- ".
 In "not_on_file", list each part of the question the evidence does not answer."""
 
 CHECK_SYS = """You check an answer against its evidence. For each claim, decide whether the cited evidence states it.
 A claim is unsupported if it adds a figure, unit, basis or conclusion the evidence does not state."""
+
+
+def finish_answer(raw, withdrawn=()):
+    """Fix 2: the answer shown is the answerer's sentences joined, leaving out any the checker withdrew.
+    `claims` keeps every sentence (for the checker and the scorer's citations); withdrawn text stays in
+    `withdrawn`, never in `answer`."""
+    if not raw or raw.get("_refused") or raw.get("_cut_off"):
+        return raw
+    sents = raw["sentences"]
+    out, prev_item = "", False
+    for i, s in enumerate(sents):
+        if i in withdrawn:
+            continue
+        t = s["text"].strip()
+        item = t.startswith("- ")
+        sep = "" if not out else ("\n" if item or prev_item or out.endswith(":") else " ")
+        out += sep + t
+        prev_item = item
+    if withdrawn:
+        n = len(withdrawn)
+        out += f"\n\n{n} statement{'s' if n > 1 else ''} withdrawn: the cited files do not state {'them' if n > 1 else 'it'}."
+    kept = [s for i, s in enumerate(sents) if i not in withdrawn]
+    return {"answer": out, "claims": kept, "all_sentences": sents,
+            "withdrawn": [sents[i]["text"] for i in sorted(withdrawn) if i < len(sents)],
+            "not_on_file": raw["not_on_file"]}
 
 
 def _evidence_text(ev):
@@ -263,11 +288,13 @@ def ask(corpus, question, model=None, dry_run=False, use_model_checker=True):
     user = f"Question: {question}\n\nEvidence:\n{_evidence_text(evidence)}"
     if comparison and not comparison.get("_refused"):
         user += "\n\nComparison already made from this evidence:\n" + json.dumps(comparison)
-    ans = model.call("answerer", ANSWER_SYS, user, ANSWER_SCHEMA, "medium", ledger)
+    raw = model.call("answerer", ANSWER_SYS, user, ANSWER_SCHEMA, "medium", ledger)
+    ans = raw
 
-    # 6. Checker: code check on every marked figure, then the model check on each claim.
+    # 6. Checker: code check on every marked figure, then the model check on each sentence.
     check = {"figure_failures": [], "model_unsupported": []}
-    if ans and not ans.get("_refused") and not ans.get("_cut_off"):
+    if raw and not raw.get("_refused") and not raw.get("_cut_off"):
+        ans = {"claims": raw["sentences"]}
         by_id = {e["id"]: e for e in evidence}
         for i, c in enumerate(ans["claims"]):
             cited = " ".join(by_id[x]["text"] for x in c["evidence_ids"] if x in by_id)
@@ -281,10 +308,7 @@ def ask(corpus, question, model=None, dry_run=False, use_model_checker=True):
             if v and not v.get("_refused") and not v.get("_cut_off"):
                 check["model_unsupported"] = [x for x in v["verdicts"] if not x["supported"]]
         bad = {f["claim_index"] for f in check["figure_failures"]} | {x["claim_index"] for x in check["model_unsupported"]}
-        if bad:
-            ans["removed_claims"] = [ans["claims"][i]["text"] for i in sorted(bad) if i < len(ans["claims"])]
-            ans["answer"] += "\n\nChecker: these statements were not supported by the cited files and are withdrawn: " + \
-                "; ".join(ans["removed_claims"]) + ". Not on file."
+        ans = finish_answer(raw, bad)
     elif dry_run:
         # Dry run: count the checker prompt too, at the size the answer's evidence implies.
         model.call("checker", CHECK_SYS, f"Claims:\n(about 400 characters)\n\nEvidence:\n{_evidence_text(evidence)}",
@@ -325,7 +349,7 @@ def ask_baseline(bc, question, model=None, dry_run=False):
         a = u.addrs[0]
         evidence.append({"id": f"e{len(evidence) + 1}", "file": u.file, "loc": a[1], "text": u.read_text,
                          "addrs": [list(x) for x in u.addrs]})
-    ans = model.call("answerer", BASELINE_SYS, f"Question: {question}\n\nEvidence:\n{_evidence_text(evidence)}",
-                     ANSWER_SCHEMA, "medium", ledger)
+    ans = finish_answer(model.call("answerer", BASELINE_SYS, f"Question: {question}\n\nEvidence:\n{_evidence_text(evidence)}",
+                                   ANSWER_SCHEMA, "medium", ledger))
     return {"question": question, "answer": ans, "evidence": evidence, "ledger": ledger.calls,
             "totals": ledger.totals(), "ms": round((time.perf_counter() - t0) * 1000, 1)}

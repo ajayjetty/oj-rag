@@ -39,3 +39,11 @@ Free checks:
 
 The fresh run (paid, after the cost is reported and approved) is the measurement; fix 2 has no paid rerun of
 its own.
+
+## Addendum (2026-12-05, found while building scorer v2, before the freeze and before any fresh question)
+
+4. Numbers must match the key exactly in v2. Scorer v1 allowed a difference under 0.005, which let "nine
+   cents" (0.09) match a key value of 0.085 once number words were read (baseline q17 in run 2). Run 1 and
+   run 2 official v1 figures are re-checked with exact matching and any change is reported.
+5. Money amounts written as words in the evidence ("twenty-four dollars") count as stated, so an answer
+   repeating them is not flagged.

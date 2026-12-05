@@ -36,8 +36,11 @@ NUM = re.compile(r"(?<![A-Za-z0-9])-?\$?\d[\d,]*(?:\.\d+)?")
 CITE = re.compile(r"\[e\d+\]")
 
 
-def load_questions(split, ids=None):
-    with open(os.path.join(HERE, "questions.jsonl")) as f:
+QUESTIONS = os.path.join(HERE, "questions.jsonl")
+
+
+def load_questions(split, ids=None, path=QUESTIONS):
+    with open(path) as f:
         qs = [json.loads(l) for l in f if l.strip()]
     qs = [q for q in qs if split == "all" or q["split"] == split]
     if ids:
@@ -72,18 +75,93 @@ def answer_text(res):
     return a.get("answer", "") if isinstance(a, dict) else ""
 
 
-def score_one(q, res):
+# ---- scorer v2 (eval/FIX-2.md): number words, days of the month, list numbers, derived figures
+UNITS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
+                                    "fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+TENS = {w: 10 * (i + 2) for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split())}
+SCALES = {"hundred": 100, "thousand": 1000, "million": 1000000}
+WORD_TOKEN = re.compile(r"[a-z]+")
+MONTH_RE = "|".join(MONTHS)
+
+
+def word_numbers(text):
+    """(value, is_money) for each run of number words. "nine cents" -> 0.09, "twenty-four dollars" -> 24."""
+    toks = WORD_TOKEN.findall(text.lower().replace("-", " "))
+    out, cur, total, active = [], 0, 0, False
+    for i, t in enumerate(toks + [""]):
+        if t in UNITS:
+            cur += UNITS[t]; active = True
+        elif t in TENS:
+            cur += TENS[t]; active = True
+        elif t in SCALES and active:
+            if SCALES[t] == 100:
+                cur *= 100
+            else:
+                total += cur * SCALES[t]; cur = 0
+        elif t == "and" and active:
+            continue
+        else:
+            if active:
+                v = total + cur
+                if t == "cents":
+                    out.append((v / 100, True))
+                elif t in ("dollars", "dollar"):
+                    out.append((float(v), True))
+                else:
+                    out.append((float(v), False))
+            cur, total, active = 0, 0, False
+    return out
+
+
+def digit_numbers(text):
+    """(value, start, end) for numbers written with digits, citation ids removed."""
+    clean = CITE.sub(lambda m: " " * len(m.group()), text)
+    out = []
+    for m in NUM.finditer(clean):
+        try:
+            out.append((float(m.group().replace("$", "").replace(",", "")), m.start(), m.end()))
+        except ValueError:
+            pass
+    return out
+
+
+def is_day_or_list(text, start, end):
+    after, before = text[end:end + 12], text[max(0, start - 12):start]
+    if re.match(r"\s+(" + MONTH_RE + r")\b", after) or re.search(r"\b(" + MONTH_RE + r")\s+$", before):
+        return True
+    line_start = text.rfind("\n", 0, start) + 1
+    return text[line_start:start].strip() in ("", "-") and text[end:end + 1] in (".", ")")
+
+
+def derived(x, pool):
+    """True when x equals a+b, a-b, a*b or a/b for two numbers a, b in pool (to 4 decimals)."""
+    keys = {round(v, 4) for v in pool}
+    for a in pool:
+        for cand in (x - a, a - x, x + a):
+            if round(cand, 4) in keys:
+                return True
+        if a and round(x / a, 4) in keys:
+            return True
+        if x and round(a / x, 4) in keys:
+            return True
+    return False
+
+
+def score_one(q, res, v2=False):
     text = answer_text(res)
     low = text.lower()
     says_nof = "not on file" in low
     found = nums(text)
+    if v2:
+        found = found + [v for v, _ in word_numbers(text)]
     if q["absent"]:
         correct = says_nof
     else:
         ok = True
         for v in q["values"]:
             if isinstance(v["value"], (int, float)):
-                ok &= any(abs(n - v["value"]) < 0.005 for n in found)
+                tol = 1e-6 if v2 else 0.005  # v2: exact; v1's 0.005 let 0.09 match a key value of 0.085
+                ok &= any(abs(n - v["value"]) < tol for n in found)
             elif v.get("unit") == "date":
                 ok &= any(f.lower() in low for f in date_forms(v["value"]))
             else:
@@ -91,7 +169,18 @@ def score_one(q, res):
         correct = ok
     ev_text = " ".join(e["text"] for e in res.get("evidence", []))
     allowed = set(nums(ev_text)) | set(nums(q["question"])) | {float(v["value"]) for v in q["values"] if isinstance(v["value"], (int, float))}
-    invented = [n for n in found if n not in allowed and not (1900 <= n <= 2100 and n == int(n))]
+    if v2:
+        allowed |= {v for v, money in word_numbers(ev_text) if money}
+    derived_nums = []
+    if not v2:
+        invented = [n for n in found if n not in allowed and not (1900 <= n <= 2100 and n == int(n))]
+    else:
+        cands = [v for v, s, e in digit_numbers(text) if not is_day_or_list(text, s, e)]
+        cands += [v for v, money in word_numbers(text) if money]
+        flagged = [n for n in cands if n not in allowed and not (1900 <= n <= 2100 and n == int(n))]
+        pool = sorted(allowed)
+        derived_nums = [n for n in flagged if derived(n, pool)]
+        invented = [n for n in flagged if not derived(n, pool)]
     cited_ids = set(re.findall(r"\[(e\d+)\]", text))
     a = res.get("answer") or {}
     for c in a.get("claims", []) if isinstance(a, dict) else []:
@@ -107,7 +196,7 @@ def score_one(q, res):
     prec = (sum(1 for e in cited if any(hit(e, ev) for ev in q["evidence"])) / len(cited)) if cited and q["evidence"] else None
     rec = (sum(1 for ev in q["evidence"] if any(hit(e, ev) for e in cited)) / len(q["evidence"])) if q["evidence"] else None
     return {"id": q["id"], "type": q["type"], "absent": q["absent"], "correct": correct, "said_not_on_file": says_nof,
-            "invented": invented, "cite_precision": prec, "cite_recall": rec,
+            "invented": invented, "derived": derived_nums, "cite_precision": prec, "cite_recall": rec,
             "cost_usd": res.get("totals", {}).get("cost_usd"), "ms": res.get("ms"),
             "input_tokens": res.get("totals", {}).get("input_tokens"),
             "output_tokens": res.get("totals", {}).get("output_tokens")}
@@ -122,8 +211,8 @@ def cmd_run(args):
     if os.path.exists(path):
         done = {json.loads(l)["id"] for l in open(path) if l.strip()}
     model = Model(args.model)
-    corpus = Corpus(CORPUS) if args.system == "multi" else BaselineCorpus(CORPUS)
-    for q in load_questions(args.split, args.ids):
+    corpus = Corpus(args.corpus) if args.system == "multi" else BaselineCorpus(args.corpus)
+    for q in load_questions(args.split, args.ids, path=args.questions):
         if q["id"] in done:
             continue
         res = ask(corpus, q["question"], model) if args.system == "multi" else ask_baseline(corpus, q["question"], model)
@@ -141,8 +230,8 @@ def cmd_score(args):
         if not os.path.exists(path):
             continue
         res = {json.loads(l)["id"]: json.loads(l) for l in open(path) if l.strip()}
-        qs = [q for q in load_questions("all") if q["id"] in res]
-        rows = [score_one(q, res[q["id"]]) for q in qs]
+        qs = [q for q in load_questions("all", path=args.questions) if q["id"] in res]
+        rows = [score_one(q, res[q["id"]], v2=args.scorer == "v2") for q in qs]
         present = [r for r in rows if not r["absent"]]
         absent = [r for r in rows if r["absent"]]
         cp = [r["cite_precision"] for r in rows if r["cite_precision"] is not None]
@@ -154,6 +243,7 @@ def cmd_score(args):
             "not_on_file_when_absent": f"{sum(r['said_not_on_file'] for r in absent)} of {len(absent)}",
             "not_on_file_when_present": f"{sum(r['said_not_on_file'] for r in present)} of {len(present)}",
             "invented_numbers": sum(len(r["invented"]) for r in rows),
+            "derived_numbers": sum(len(r["derived"]) for r in rows),
             "citation_precision": round(sum(cp) / len(cp), 3) if cp else None,
             "citation_recall": round(sum(cr) / len(cr), 3) if cr else None,
             "cost_usd_total": round(sum(r["cost_usd"] or 0 for r in rows), 4),
@@ -163,7 +253,9 @@ def cmd_score(args):
                         for t in sorted({r["type"] for r in rows})},
             "per_question": rows,
         }
-    json.dump(out, open(os.path.join(args.out, "scores.json"), "w"), indent=1)
+    name = "scores.json" if args.scorer == "v1" else "scores-v2.json"
+    with open(os.path.join(args.out, name), "w") as f:
+        json.dump(out, f, indent=1)
     print(json.dumps({s: {k: v for k, v in d.items() if k != "per_question"} for s, d in out.items()}, indent=1))
 
 
@@ -175,12 +267,12 @@ ASSUMED_OUTPUT = {"router": 1500, "table": 1500, "comparer": 4000, "answerer": 4
 def cmd_estimate(args):
     from ojrag.agents import BaselineCorpus, Corpus, ask, ask_baseline
     from ojrag.llm import PRICES, Model
-    qs = load_questions(args.split, args.ids)
+    qs = load_questions(args.split, args.ids, path=args.questions)
     m = Model(args.model, dry_run=True)
     pin, pout = PRICES[args.model]
     report = {}
     for system in ("multi", "baseline"):
-        corpus = Corpus(CORPUS) if system == "multi" else BaselineCorpus(CORPUS)
+        corpus = Corpus(args.corpus) if system == "multi" else BaselineCorpus(args.corpus)
         tin = tout = calls = 0
         for q in qs:
             res = ask(corpus, q["question"], m, dry_run=True) if system == "multi" else ask_baseline(corpus, q["question"], m, dry_run=True)
@@ -208,12 +300,16 @@ def main():
         s.add_argument("--split", default="test", choices=["test", "tune", "all"])
         s.add_argument("--ids", nargs="*")
         s.add_argument("--model", default=os.environ.get("OJRAG_MODEL", "claude-opus-5-5"))
+        s.add_argument("--questions", default=QUESTIONS)
+        s.add_argument("--corpus", default=CORPUS)
         if name == "run":
             s.add_argument("--system", required=True, choices=["multi", "baseline"])
             s.add_argument("--out", required=True)
             s.add_argument("--pause", type=float, default=1.0, help="seconds between questions (keeps load low)")
     s = sub.add_parser("score")
     s.add_argument("--out", required=True)
+    s.add_argument("--scorer", default="v1", choices=["v1", "v2"])
+    s.add_argument("--questions", default=QUESTIONS)
     a = p.parse_args()
     {"run": cmd_run, "score": cmd_score, "estimate": cmd_estimate}[a.cmd](a)
 
