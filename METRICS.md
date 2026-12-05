@@ -410,7 +410,8 @@ The baseline's 3 misses (f12, f13, f14) are all counts and sums over the 1,361 r
 ## What this says about the design
 
 - The part of the multi-agent design with measured value is the table agent: exact counts and sums over
-  whole tables, with cells cited. The baseline cannot do these (fresh f12 to f14; development q14, q15, q16).
+  whole tables, with cells cited. The baseline cannot do these over large tables (fresh f12 to f14 over
+  1,361 rows; development q15 over 3,223 rows); it can on small ones by adding the lines it retrieved.
 - The code figure check, which fix 2 allowed to delete sentences, destroyed more right answers (9) than it
   removed wrong ones (0 on this run). The model checker has not changed a verdict in any run.
 - The extra agents cost 2.0 times as much per question and take about twice as long.
