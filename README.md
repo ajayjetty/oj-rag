@@ -35,8 +35,6 @@ What this does not prove yet: the question sets are small (32 to 42); most test 
 | Enterprise edition: a hash-chained audit log of every answer (`ojrag audit --verify`); business-unit data domains with access rules (`--domains`) | |
 | Runs on your own machine or server; only the model call leaves it | A stored index (it is rebuilt in memory on each command) |
 
-The plan for the missing pieces, in order: [docs/ENTERPRISE-PLAN.md](docs/ENTERPRISE-PLAN.md).
-
 ## How it works
 
 This is the **standard edition**, the answer path kept after fresh proof 2. Steps 1 to 4 run when a folder
@@ -188,7 +186,6 @@ Repeats the free search measurement in METRICS.md; results are identical on ever
 | [docs/CONNECTORS.md](docs/CONNECTORS.md) | Database and SharePoint connectors, how they stay read-only, live-test steps |
 | [docs/INSTALL.md](docs/INSTALL.md) | Installing for a team or company |
 | [docs/DESIGN-CHOICES.md](docs/DESIGN-CHOICES.md) | Why each choice, in plain words |
-| [docs/ENTERPRISE-PLAN.md](docs/ENTERPRISE-PLAN.md) | Each layer of the OpenJetty enterprise standard: done, missing, next |
 | [docs/CODE-REVIEW-2026-12-06.md](docs/CODE-REVIEW-2026-12-06.md) | The whole-repository review and its fixes |
 | [eval/README.md](eval/README.md), [eval/fresh2/README.md](eval/fresh2/README.md) | The question sets and how they were made |
 | [corpus/SOURCES.md](corpus/SOURCES.md) | Test files and their licences |

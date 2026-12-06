@@ -15,7 +15,6 @@
 | HTTP API, chat screen, Google Drive and mailbox connectors, local model, stored index, content-hash re-index | Not built | n/a | n/a |
 | Enterprise standard documents (LAYERS, EVALUATION, COST, DEPLOY, SCALING) | Not written (TRACE, GOVERNANCE written) | n/a | n/a |
 
-Decided 2026-12-06: two editions; full retired. Next in the owner's plan: run trace,
-then the missing layers, then the documents, then the pre-publish scan.
+Decided 2026-12-06: two editions; full retired.
 
 Only the owner decides: paid runs; making the repository public.
