@@ -44,6 +44,8 @@ def main(argv=None):
                                                           "--domains (default: the login name)")
             s.add_argument("--domains", default=None, help="enterprise: a domains file; only files this user may "
                                                              "read are used (docs/GOVERNANCE.md)")
+    sy = sub.add_parser("sync")
+    sy.add_argument("--sources", required=True, help="sources file with SharePoint entries (docs/CONNECTORS.md)")
     dm = sub.add_parser("domains")
     dm.add_argument("--corpus", required=True)
     dm.add_argument("--domains", required=True)
@@ -57,6 +59,17 @@ def main(argv=None):
     au.add_argument("--audit-log", default=audit.DEFAULT_PATH)
     a = p.parse_args(argv)
 
+    if a.cmd == "sync":
+        from .connectors import sharepoint
+        with open(a.sources, encoding="utf-8") as f:
+            entries = json.load(f).get("sharepoint", [])
+        if not entries:
+            print("No SharePoint entries in the sources file.")
+        for entry in entries:
+            rep = sharepoint.from_config(entry).sync()
+            print(f"{entry['name']}: {len(rep['downloaded'])} downloaded, {len(rep['unchanged'])} unchanged, "
+                  f"{len(rep['removed'])} marked removed")
+        return 0
     if a.cmd == "trace":
         if a.list or not a.id:
             ids = trace.list_ids(a.trace_dir)

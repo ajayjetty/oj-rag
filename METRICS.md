@@ -675,3 +675,21 @@ hidden by default; a user with no groups gets "no files you may read" and no mod
 record user, domains and hidden count without hidden file names; the standard edition refuses `--domains`;
 without a domains file the enterprise ledger and evidence are identical. **Passed.** No paid run: answers over
 permitted files do not change.
+
+## Connectors: free checks (2026-12-06)
+
+Declared first in [eval/DB-CONNECTOR-CHECK.md](eval/DB-CONNECTOR-CHECK.md) and
+[eval/SHAREPOINT-CONNECTOR-CHECK.md](eval/SHAREPOINT-CONNECTOR-CHECK.md). 39 free tests pass on Python 3.9.6 and
+3.12.8, including:
+- Database: a real SQLite file is read into typed tables (a sum over unpaid invoices returns 1730.0; addresses
+  name the primary key; NULL is "not stated"); a write through the connector's connection is refused; for
+  Postgres, MySQL and SQL Server a stand-in connection records exactly the read-only session command (Postgres,
+  MySQL), two catalogue SELECTs and one SELECT per table; unknown dialect, missing variable and missing driver
+  give clear errors; a governance domain on `db:erp/` hides the tables from outsiders. **Passed.**
+- SharePoint, with stand-in Graph responses: only GET requests plus the one sign-in POST; the first sync
+  follows the next link, downloads 2 files, skips the folder, saves the delta link, SHA-256 and permissions; the
+  second sync skips the unchanged file and downloads the changed one; the third marks a deleted file removed,
+  keeps its copy and drops it from the corpus; governance requires both the domain rule and the file's
+  permissions. **Passed.**
+
+Not tested: a live Postgres, MySQL or SQL Server, and a live Microsoft 365 tenant.

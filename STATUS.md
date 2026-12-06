@@ -8,9 +8,11 @@
 | Run trace with schema checks, `ojrag trace` | Built | Free tests | Not hand tested by the owner |
 | Audit log (enterprise), `ojrag audit --verify` | Built | Free tests | Not hand tested by the owner |
 | Governance (enterprise): data domains, access rules | Built | Free tests | Not hand tested by the owner |
+| Database connector (Postgres, MySQL, SQL Server, SQLite) | Built | Free tests (SQLite file, recorded statements) | Not tested against a live server |
+| SharePoint connector (Graph, Sites.Selected, delta, permissions) | Built | Free tests (stand-in Graph responses) | Live test needs a Microsoft 365 test tenant the owner creates (docs/CONNECTORS.md) |
 | Full configuration | Retired (enterprise replaces it) | Fresh proof 2: 31 of 32 | n/a |
 | Security: SELECT-only store, bad-file tolerance | Built | Free tests | n/a |
-| HTTP API, chat screen, connectors, local model, stored index | Not built | n/a | n/a |
+| HTTP API, chat screen, Google Drive and mailbox connectors, local model, stored index, content-hash re-index | Not built | n/a | n/a |
 | Enterprise standard documents (LAYERS, EVALUATION, COST, DEPLOY, SCALING) | Not written (TRACE, GOVERNANCE written) | n/a | n/a |
 
 Decided 2026-12-06: two editions; full retired. Next in the owner's plan: run trace,

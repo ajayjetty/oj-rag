@@ -13,7 +13,8 @@ anything from an answer. Owner's decision, 2026-12-06.
 | Audit log | No | One line per answer, hash-chained so any edit or removal shows (`ojrag audit --verify`) |
 | Run trace with schema checks | Yes: a trace file per answer, a schema check on every model output, `ojrag trace <id>` | The same |
 | Business-unit data domains and access rules | No | Yes: a domains file; each question sees only the files the asking user may read (docs/GOVERNANCE.md) |
-| Connectors, local or open model | No | Planned for this edition |
+| Connectors (database, SharePoint) | Yes, both editions (docs/CONNECTORS.md) | Yes, and SharePoint file permissions are enforced with governance |
+| Local or open model | No | Planned for this edition |
 | Model calls per question | 3 or 4 | One more (the review) |
 | Measured cost per question | $0.038 (fresh proof 2); $0.049 on the development questions | $0.062 on the development questions (run editions-1) |
 

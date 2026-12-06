@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 (2026-12-06)
+- Database connector (read-only): Postgres, MySQL, SQL Server and SQLite tables into typed tables; statements built by the connector only; read-only session where supported; drivers as optional extras.
+- SharePoint connector (read-only): Microsoft Graph with Sites.Selected, delta sync of changed files, deleted files marked removed (never deleted), SHA-256 per file, each file's permissions enforced with governance; `ojrag sync`.
+- Sources file (`--sources`), credentials only from environment variables. docs/CONNECTORS.md with the live-test steps for the owner.
+- 39 free tests. Not tested against live servers or a live tenant.
+
 ## 0.9.0 (2026-12-06)
 - Governance (enterprise): business-unit data domains with access rules in a domains file; each question is answered only from files the asking user may read (`--domains`, `--user`); `ojrag domains`; recorded in the trace and audit log without hidden file names. docs/GOVERNANCE.md.
 - 32 free tests.

@@ -1,0 +1,181 @@
+{
+ "site_id": "contoso.sharepoint.example,1111,2222",
+ "drive_id": "b!drive-0001",
+ "pages": {
+  "delta1_page1": {
+   "value": [
+    {
+     "id": "F1",
+     "name": "Policies",
+     "folder": {
+      "childCount": 2
+     },
+     "parentReference": {
+      "driveId": "b!drive-0001",
+      "path": "/drive/root:"
+     }
+    },
+    {
+     "id": "I1",
+     "name": "leave-policy.txt",
+     "cTag": "c1",
+     "eTag": "c1e",
+     "size": 10,
+     "lastModifiedDateTime": "2026-12-01T10:00:00Z",
+     "parentReference": {
+      "driveId": "b!drive-0001",
+      "path": "/drive/root:/Policies"
+     },
+     "file": {
+      "mimeType": "text/plain"
+     }
+    }
+   ],
+   "@odata.nextLink": "https://graph.microsoft.com/v1.0/drives/b!drive-0001/root/delta?token=page2"
+  },
+  "delta1_page2": {
+   "value": [
+    {
+     "id": "I2",
+     "name": "pay-bands.txt",
+     "cTag": "c2",
+     "eTag": "c2e",
+     "size": 10,
+     "lastModifiedDateTime": "2026-12-01T10:00:00Z",
+     "parentReference": {
+      "driveId": "b!drive-0001",
+      "path": "/drive/root:/Finance"
+     },
+     "file": {
+      "mimeType": "text/plain"
+     }
+    }
+   ],
+   "@odata.deltaLink": "https://graph.microsoft.com/v1.0/drives/b!drive-0001/root/delta?token=d1"
+  },
+  "delta2": {
+   "value": [
+    {
+     "id": "I1",
+     "name": "leave-policy.txt",
+     "cTag": "c1",
+     "eTag": "c1e",
+     "size": 10,
+     "lastModifiedDateTime": "2026-12-01T10:00:00Z",
+     "parentReference": {
+      "driveId": "b!drive-0001",
+      "path": "/drive/root:/Policies"
+     },
+     "file": {
+      "mimeType": "text/plain"
+     }
+    },
+    {
+     "id": "I2",
+     "name": "pay-bands.txt",
+     "cTag": "c2b",
+     "eTag": "c2be",
+     "size": 10,
+     "lastModifiedDateTime": "2026-12-01T10:00:00Z",
+     "parentReference": {
+      "driveId": "b!drive-0001",
+      "path": "/drive/root:/Finance"
+     },
+     "file": {
+      "mimeType": "text/plain"
+     }
+    },
+    {
+     "id": "I3x",
+     "deleted": {
+      "state": "deleted"
+     }
+    }
+   ],
+   "@odata.deltaLink": "https://graph.microsoft.com/v1.0/drives/b!drive-0001/root/delta?token=d2"
+  },
+  "delta3": {
+   "value": [
+    {
+     "id": "I1",
+     "deleted": {
+      "state": "deleted"
+     }
+    }
+   ],
+   "@odata.deltaLink": "https://graph.microsoft.com/v1.0/drives/b!drive-0001/root/delta?token=d3"
+  },
+  "perm_I1": {
+   "value": [
+    {
+     "id": "p1",
+     "roles": [
+      "read"
+     ],
+     "grantedToV2": {
+      "siteGroup": {
+       "displayName": "HR Members",
+       "id": "5"
+      }
+     }
+    },
+    {
+     "id": "p2",
+     "roles": [
+      "write"
+     ],
+     "grantedToV2": {
+      "user": {
+       "email": "pat@company.example",
+       "displayName": "Pat"
+      }
+     }
+    }
+   ]
+  },
+  "perm_I2": {
+   "value": [
+    {
+     "id": "p3",
+     "roles": [
+      "read"
+     ],
+     "grantedToV2": {
+      "group": {
+       "displayName": "Finance Team",
+       "id": "g9"
+      }
+     }
+    },
+    {
+     "id": "p4",
+     "roles": [
+      "read"
+     ],
+     "link": {
+      "scope": "users",
+      "type": "view"
+     },
+     "grantedToIdentitiesV2": [
+      {
+       "user": {
+        "email": "fin@company.example",
+        "displayName": "Fin"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "token": {
+   "token_type": "Bearer",
+   "expires_in": 3599,
+   "access_token": "stand-in-token"
+  }
+ },
+ "content": {
+  "I1": "Leave policy (made up): 25 days of annual leave.\n",
+  "I2": "Pay bands (made up): band C starts at GBP 41,000.\n",
+  "I2b": "Pay bands (made up): band C starts at GBP 42,500.\n"
+ }
+}

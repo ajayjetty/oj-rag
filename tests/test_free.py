@@ -496,5 +496,96 @@ class DatabaseConnector(unittest.TestCase):
             self.assertNotIn("db:erp/invoices", {x.file for x in c.restricted_to(pol, "law").docs})
 
 
+class SharePointConnector(unittest.TestCase):
+    """SharePoint connector with stand-in Graph responses (eval/SHAREPOINT-CONNECTOR-CHECK.md)."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(ROOT, "tests", "graph", "responses.json")) as f:
+            cls.r = json.load(f)
+
+    def http(self):
+        r, sent, i2_calls = self.r, [], [0]
+
+        def http(method, url, headers=None, data=None):
+            sent.append((method, url))
+            p = r["pages"]
+            if method == "POST" and "/oauth2/v2.0/token" in url:
+                return 200, json.dumps(p["token"]).encode()
+            assert method == "GET", (method, url)
+            assert headers["Authorization"] == "Bearer stand-in-token"
+            if url.endswith("/root/delta"):
+                return 200, json.dumps(p["delta1_page1"]).encode()
+            for tok, key in (("token=page2", "delta1_page2"), ("token=d1", "delta2"), ("token=d2", "delta3")):
+                if url.endswith(tok):
+                    return 200, json.dumps(p[key]).encode()
+            if url.endswith("/items/I1/content"):
+                return 200, r["content"]["I1"].encode()
+            if url.endswith("/items/I2/content"):
+                i2_calls[0] += 1
+                return 200, r["content"]["I2" if i2_calls[0] == 1 else "I2b"].encode()
+            for item in ("I1", "I2"):
+                if url.endswith(f"/items/{item}/permissions"):
+                    return 200, json.dumps(p[f"perm_{item}"]).encode()
+            return 404, b"{}"
+        return http, sent
+
+    def source(self, d, http):
+        from ojrag.connectors.sharepoint import SharePointSource
+        return SharePointSource("hr", "tenant-x", "client-x", "secret-x", self.r["site_id"], d, http=http)
+
+    def test_sync_delta_permissions_and_removal(self):
+        http, sent = self.http()
+        with tempfile.TemporaryDirectory() as d:
+            src = self.source(d, http)
+            rep = src.sync()
+            self.assertEqual(sorted(rep["downloaded"]), ["Finance/pay-bands.txt", "Policies/leave-policy.txt"])
+            st = src.load_state()
+            self.assertTrue(st["delta_link"].endswith("token=d1"))
+            self.assertEqual(st["files"]["Policies/leave-policy.txt"]["permissions"], ["HR Members", "pat@company.example"])
+            self.assertEqual(st["files"]["Finance/pay-bands.txt"]["permissions"], ["Finance Team", "fin@company.example"])
+            self.assertEqual(len(st["files"]["Policies/leave-policy.txt"]["sha256"]), 64)
+            rep = src.sync()  # second run: from the delta link
+            self.assertEqual(rep["unchanged"], ["Policies/leave-policy.txt"])
+            self.assertEqual(rep["downloaded"], ["Finance/pay-bands.txt"])
+            with open(os.path.join(d, "files", "Finance", "pay-bands.txt")) as f:
+                self.assertIn("42,500", f.read())
+            rep = src.sync()  # third run: leave-policy deleted in SharePoint
+            self.assertEqual(rep["removed"], ["Policies/leave-policy.txt"])
+            st = src.load_state()
+            self.assertTrue(st["files"]["Policies/leave-policy.txt"]["removed"])
+            self.assertTrue(os.path.exists(os.path.join(d, "files", "Policies", "leave-policy.txt")))  # kept
+            docs, perms = src.documents()
+            self.assertEqual([x.file for x in docs], ["sharepoint:hr/Finance/pay-bands.txt"])
+        methods = {m for m, _ in sent}
+        self.assertEqual(methods, {"GET", "POST"})
+        self.assertEqual([u for m, u in sent if m == "POST"], [u for m, u in sent if "/oauth2/v2.0/token" in u])
+        self.assertTrue(all(u.startswith(("https://graph.microsoft.com/", "https://login.microsoftonline.com/")) for _, u in sent))
+
+    def test_governance_needs_domain_and_file_permission(self):
+        from ojrag.governance import Policy
+        from ojrag.connectors import sharepoint
+        http, _ = self.http()
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as empty:
+            self.source(d, http).sync()
+            os.environ.update({"OJRAG_SP_T": "tenant-x", "OJRAG_SP_C": "client-x", "OJRAG_SP_S": "secret-x"})
+            entry = {"name": "hr", "tenant_id_env": "OJRAG_SP_T", "client_id_env": "OJRAG_SP_C",
+                     "client_secret_env": "OJRAG_SP_S", "site_id": self.r["site_id"], "local_dir": d}
+            c = Corpus(empty, sources={"sharepoint": [entry]})
+            self.assertEqual(sorted(x.file for x in c.docs),
+                             ["sharepoint:hr/Finance/pay-bands.txt", "sharepoint:hr/Policies/leave-policy.txt"])
+            pol = Policy({"domains": [{"name": "people", "paths": ["sharepoint:hr/"], "readers": ["hr", "finance"]}],
+                          "users": {"pat": ["hr", "pat@company.example"], "fin": ["finance", "Finance Team"],
+                                    "outsider": ["hr"]}})
+            see = lambda u: sorted(x.file.split("/")[-1] for x in c.restricted_to(pol, u).docs)
+            self.assertEqual(see("pat"), ["leave-policy.txt"])     # shared with pat; not with pat's groups for pay
+            self.assertEqual(see("fin"), ["pay-bands.txt"])        # Finance Team holds the pay file only
+            self.assertEqual(see("outsider"), [])                  # passes the domain, holds no file permission
+            os.environ.pop("OJRAG_SP_S")
+            with self.assertRaises(SystemExit) as e:
+                sharepoint.from_config(entry)
+            self.assertIn("OJRAG_SP_S", str(e.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -20,6 +20,7 @@ what is missing, and the order of work. It is updated as each item lands.
 |---|---|---|---|---|
 | 1 | Ingestion | PDF, Word, Excel, CSV, email, text; each piece keeps file, page or cell | Scanned pages are flagged unreadable, not read (no OCR) | OCR engine (download) or a vision model (paid) |
 | 2 | Chunking | Four strategies measured (METRICS.md); tables never chunked | None for now | No |
+| C | Connectors | Built: read-only database (Postgres, MySQL, SQL Server, SQLite) and SharePoint (Graph, Sites.Selected, delta, file permissions); free tests only (docs/CONNECTORS.md) | Live tests: a database server and a Microsoft 365 test tenant (the owner creates it) | Driver or server download; test tenant |
 | 3 | Storage and persistence | Everything rebuilt in memory on each command; raw files read in place | A persistent store; raw files kept; nothing deleted, only marked | No |
 | 4 | Typed persistence | Table cells stored typed (number or text) with printed text and cell address | Unit and basis are not their own typed columns | No |
 | 5 | Entity resolution | None | Same vendor or customer across sources as one record; merges logged and reversible | No |

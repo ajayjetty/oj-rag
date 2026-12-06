@@ -8,8 +8,11 @@ A domains file, kept and reviewed by the company:
         {"name": "purchasing", "owner": "Head of Purchasing",
          "paths": ["supplier-portal/", "purchasing-share/"], "readers": ["purchasing", "finance"]}
       ],
-      "users": {"pat": ["purchasing"]}
+      "users": {"pat": ["purchasing", "pat@company.example"]}
     }
+
+A user's list holds their groups and, for sources that keep their own permissions (SharePoint), the names
+those sources use for them: their email address, or a group or SharePoint group display name.
 
 A file belongs to the domain whose path matches it most specifically (longest prefix). The corpus for a
 question is built only from the files the asking user may read, so a hidden file never reaches search, the
@@ -49,11 +52,14 @@ class Policy:
     def groups(self, user):
         return set(self.users.get(user, []))
 
-    def can_read(self, user, file):
+    def can_read(self, user, file, source_permissions=None):
+        """Both rules must pass: the domain rule (or the unassigned rule), and, for a file from a source that
+        keeps its own permissions (SharePoint), the user must hold one of the names it is shared with."""
         d = self.domain_of(file)
-        if d is None:
-            return self.unassigned == "everyone"
-        return bool(self.groups(user) & set(d["readers"]))
+        domain_ok = (self.unassigned == "everyone") if d is None else bool(self.groups(user) & set(d["readers"]))
+        if source_permissions is None:
+            return domain_ok
+        return domain_ok and bool(self.groups(user) & set(source_permissions))
 
     def readable_domains(self, user):
         g = self.groups(user)

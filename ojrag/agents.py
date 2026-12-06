@@ -32,10 +32,15 @@ class Corpus:
         t = time.perf_counter()
         self.root = root
         self.docs = docs if docs is not None else ingest(root)
-        if sources:  # connectors (docs/CONNECTORS.md): databases become typed tables named db:<name>/<table>
-            from .connectors.database import from_config
-            for entry in sources.get("databases", []):
-                self.docs.extend(from_config(entry))
+        self.source_permissions = {}  # file -> who it is shared with in its source system (SharePoint)
+        if sources:  # connectors (docs/CONNECTORS.md)
+            from .connectors import database, sharepoint
+            for entry in sources.get("databases", []):   # typed tables named db:<name>/<table>
+                self.docs.extend(database.from_config(entry))
+            for entry in sources.get("sharepoint", []):  # files already synced by `ojrag sync`
+                sp_docs, perms = sharepoint.from_config(entry).documents()
+                self.docs.extend(sp_docs)
+                self.source_permissions.update(perms)
         self.governance = governance  # set on a corpus restricted to one user (restricted_to)
         self._settings = (max_words, header)
         self.units = chunk.contextual(self.docs, max_words, header)
@@ -51,10 +56,12 @@ class Corpus:
     def restricted_to(self, policy, user):
         """Governance: a corpus built only from the files `user` may read under `policy`. Search, the table
         store, the catalogue and comparisons then cannot reach any other file."""
-        allowed = [d for d in self.docs if policy.can_read(user, d.file)]
+        allowed = [d for d in self.docs if policy.can_read(user, d.file, self.source_permissions.get(d.file))]
         info = {"user": user, "groups": sorted(policy.groups(user)), "domains": policy.readable_domains(user),
                 "files_visible": len(allowed), "files_hidden": len(self.docs) - len(allowed)}
-        return Corpus(self.root, *self._settings, docs=allowed, governance=info)
+        c = Corpus(self.root, *self._settings, docs=allowed, governance=info)
+        c.source_permissions = {f: p for f, p in self.source_permissions.items() if f in {d.file for d in allowed}}
+        return c
 
     def catalog(self):
         """What the router sees: one line per file, and one line per table."""
