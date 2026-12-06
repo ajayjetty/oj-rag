@@ -1,21 +1,41 @@
 # Metrics
 
-## Headline: the fresh proof failed (2026-12-05)
+## Headline: fresh proof 2 (2026-12-06)
 
-On 33 fresh questions over 11 files the system had never seen, committed before the run (tag
-`fresh-set-1`), **the multi-agent system answered 24 of 33 correctly and the plain single-agent baseline 30
-of 33.** Both made 0 invented numbers. The multi-agent system cost $0.0505 per question against $0.0248 (2.0
-times) and took 12.5 s against 6.6 s. Run `runs/fresh-1/`, all calls on `claude-opus-5-5`, scorer v2, real
-cost $2.48.
+On 32 fresh questions over 12 files the system had never read (tag `fresh-set-2`, written after the code
+freeze at `freeze-fresh-2` and committed before the run), scored with scorer v3:
 
-Cause, from the per-question records: all 9 multi-agent misses are answers the agents got right that the
-system's own checker then deleted. Fix 2 made the code figure check remove any sentence holding a figure it
-could not find, written the same way, in the cited text. It could not match "14,590.00 USD" (unit attached),
-"1 March 2011" (the data says 2011-03-01), "£30,000" (taken from the question) or a total the question asked
-for. Fix 2 went into the fresh run without a paid check on the development questions first; that was the
-mistake. Details and the proposed fix are in "Fresh run diagnosis" below.
+| Configuration | Correct | Invented numbers | "Not on file" when absent | Cost per question | Seconds per question |
+|---|---|---|---|---|---|
+| **Slim** (router, search, table agent, answerer) | **32 of 32** | 0 | 6 of 6 | $0.0381 | 9.6 |
+| Full (slim plus comparer and checker) | 31 of 32 | **1** | **5 of 6** | $0.0524 | 12.6 |
+| Plain single-agent baseline | 28 of 32 | 0 | 6 of 6 | $0.0214 | 5.7 |
 
-`fresh-set-1` is spent: nothing will be tuned or scored on it again.
+**By the rule written before this set (eval/FIX-3.md rule 6), slim is the configuration kept.** Real cost of
+the run $3.58, all calls on `claude-opus-5-5`.
+
+Full's two faults, stated plainly:
+- **Missed absent question (g28).** The answer "Not on file: the fuel price notice is a scan with no text
+  layer" was right, and the model checker withdrew it, reasoning that the evidence "does not identify the
+  file as the fuel supplier's price notice ... apart from what the file name suggests". With that sentence
+  gone, the answer no longer said "not on file". This is the third time the checker has removed a right
+  answer (q12 and q17 in the fix 3 development check were the others).
+- **One invented number (g13).** The answer says the invoice numbers "run from 512312 to 512454". Both
+  numbers are in the evidence (the query returned the full invoice list), but the scorer reads that
+  comma-joined list as one long number, so it could not find 512454 on its own. The figure is true; the flag
+  is a scorer limit. The official count stays 1: the scorer is not changed after the run.
+
+The baseline's 4 misses (g12 to g15) are all sums and counts over a table (the July fuel card total, and three
+counts over the 1,568 retail rows): it said "not on file" each time. Slim and full answered all 9 table
+questions.
+
+Limits of this proof: 32 questions; 11 of the 12 files are made up for the test (one is real UCI retail data);
+scanned pages are not read (no OCR), they are reported as unreadable.
+
+Earlier: fresh proof 1 failed (multi-agent 24 of 33 against the baseline's 30), because a checker change
+deleted right answers; it is kept in full below. `fresh-set-1` and now `fresh-set-2` are spent: nothing will
+be tuned or scored on them again.
+
 
 Every figure here comes from a committed run. Retrieval run `2026-12-05-retrieval-fix1`:
 `run-heavy.sh ojrag-retrieval nice -n 15 python3 eval/retrieval.py runs/2026-12-05-retrieval-fix1`, then
@@ -556,3 +576,35 @@ system does on new questions. That evidence is the next step: fresh-set-2.
 | single_doc | 8 of 8 | 8 of 8 |
 
 Wrong answers: Multi-agent (full): none; Multi-agent (slim): none.
+
+## Fresh proof 2: full tables (2026-12-06)
+
+Run `runs/fresh-2/` by the orchestrator. Scorer v3 (`scores-v3.json`); v2 for comparison (`scores-v2.json`:
+slim 32, full 31, baseline 28 correct). No refusals, no answer cut off. Tokens: full 120 calls, 260,740 input,
+31,639 output; slim 83 calls, 182,766 input, 24,434 output; baseline 32 calls, 87,088 input, 16,861 output.
+
+| Metric | Multi-agent (full) | Multi-agent (slim) | Baseline |
+|---|---|---|---|
+| Correct, all questions | 31 of 32 | 32 of 32 | 28 of 32 |
+| Correct, answer on file | 26 of 26 | 26 of 26 | 22 of 26 |
+| Said not on file, answer absent | 5 of 6 | 6 of 6 | 6 of 6 |
+| Said not on file, answer present (any mention) | 3 of 26 | 6 of 26 | 8 of 26 |
+| of which: not on file instead of the answer (wrong) | 0 of 26 | 0 of 26 | 4 of 26 |
+| of which: right answer plus a not-on-file note on a side point | 3 of 26 | 6 of 26 | 4 of 26 |
+| Invented numbers | 1 | 0 | 0 |
+| Derived numbers | 7 | 7 | 9 |
+| Citation precision | 67% | 66% | 62% |
+| Citation recall | 97% | 100% | 93% |
+| Cost, all questions | $1.68 | $1.22 | $0.69 |
+| Cost per question | $0.0524 | $0.0381 | $0.0214 |
+| Seconds per question | 12.62 | 9.58 | 5.7 |
+
+| Question type | Multi-agent (full) | Multi-agent (slim) | Baseline |
+|---|---|---|---|
+| absent | 5 of 6 | 6 of 6 | 6 of 6 |
+| compare | 5 of 5 | 5 of 5 | 5 of 5 |
+| excel | 9 of 9 | 9 of 9 | 5 of 9 |
+| join | 6 of 6 | 6 of 6 | 6 of 6 |
+| single_doc | 6 of 6 | 6 of 6 | 6 of 6 |
+
+Wrong answers: Multi-agent (full): g28; Multi-agent (slim): none; Baseline: g12, g13, g14, g15.

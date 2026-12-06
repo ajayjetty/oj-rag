@@ -1,28 +1,115 @@
 # OJ RAG
 
-Multi-agent retrieval over messy company files: PDFs, scans, Word, spreadsheets with merged headers,
-CSVs and emails, spread across many folders. Tables are answered by querying them, not by reading
-chunks of them. Every answer cites its file and page or cell. When the files do not hold the answer,
-it says "Not on file".
+**Ask questions of a company's own files and get answers that cite the exact page or spreadsheet cell, or
+"Not on file" when the files do not say.** OJ RAG reads the messy mix a business really has: PDF contracts,
+Word policies, spreadsheets with merged headings and subtotal rows, CSV exports, emails with quoted replies,
+and scans. It answers from text by searching it, and from tables by querying them, so a total over thousands
+of rows is exact.
 
-Status: 0.4.0. **The fresh proof failed:** on 33 unseen questions the multi-agent system answered 24
-correctly and the plain single-agent baseline 30, both with 0 invented numbers. All 9 multi-agent misses were
-right answers that its own checker deleted; a fix is proposed, not built. On the 42 development questions
-(used to fix the system, so not a clean test) it answered 40 against 37. See [METRICS.md](METRICS.md) and
-[STATUS.md](STATUS.md) before you depend on it.
+Open source (MIT) from OpenJetty. Version 0.6.0. Private repository until the owner says publish.
 
-**Installing for a team or company: [docs/INSTALL.md](docs/INSTALL.md)** (requirements, offline install,
-key and model, what leaves your machine, security limits, troubleshooting).
+## Results, failures first
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): how it works
-- [docs/DESIGN-CHOICES.md](docs/DESIGN-CHOICES.md): why, in plain words
-- [corpus/SOURCES.md](corpus/SOURCES.md): the test files and their licences
-- [eval/README.md](eval/README.md): the 42 questions and how answers are scored
+Every figure below is measured and committed with its run log. Details: [METRICS.md](METRICS.md).
 
-## Install
+| Test | What happened |
+|---|---|
+| Fresh proof 1 (33 unseen questions, 2026-12-05) | **Failed.** Multi-agent 24 of 33, plain baseline 30 of 33. All 9 misses were right answers that the system's own checker deleted. Fixed in fix 3 |
+| Fix 3 development check | **Failed** its declared mark (40 of 42 against 41): the checker still removed two right answers, and slim did not load both documents for comparisons. Fixed in fix 4 |
+| Fix 4 development check (42 questions, used to build the fixes) | Passed: full and slim 42 of 42, 0 invented numbers |
+| **Fresh proof 2** (32 unseen questions on 12 new files, 2026-12-06) | **Slim 32 of 32**, 0 invented numbers, "not on file" on 6 of 6 absent questions, $0.038 per question. Full 31 of 32 (its checker withdrew a right "not on file" answer; one number flagged by a scorer limit). Plain baseline 28 of 32: it missed all four sums and counts over tables |
 
-You need Python 3.9 or newer for search, tables and SQL. Answering with Claude needs Python 3.10 or
-newer, because the current Anthropic SDK requires it.
+What this does not prove yet: the question sets are small (32 to 42); most test files are made up for testing
+(one dataset is real, UCI Online Retail II); scanned pages are not read (no OCR); it has run on one machine.
+
+## What it does today, and what it does not
+
+| Works today | Not built yet |
+|---|---|
+| Reads PDF, Word, Excel, CSV, email (.eml) and text from a folder; a file that cannot be read is listed, never silently dropped | Reading scanned pages (OCR) |
+| Spreadsheets and CSVs become typed tables; questions about them become read-only SQL | Connectors to SharePoint, Google Drive, mailboxes or databases (copy or sync files into a folder today) |
+| Every answer cites file and page, sheet and cell, or section; "Not on file" when absent | An HTTP API and a chat screen |
+| Command line (`ojrag`) and a Python library | A local or open model (sovereign mode); Amazon Bedrock and Google Vertex clients |
+| Cost, tokens and time recorded for every answer | User accounts, access rules per business unit, audit log |
+| Runs on your own machine or server; only the model call leaves it | A stored index (it is rebuilt in memory on each command) |
+
+The plan for the missing pieces, in order: [docs/ENTERPRISE-PLAN.md](docs/ENTERPRISE-PLAN.md).
+
+## How it works
+
+The configuration kept after fresh proof 2 is **slim**. Steps 1 to 4 run when a folder is read; steps 5 to 10
+run for each question.
+
+```
+  folder of files
+        |
+  [1] read each file ---> [2] cut text into labelled chunks ---> [4] search index (keyword + vector)
+        |                                                                 |
+        +-----------> [3] tables into SQLite (typed, SELECT only)         |
+                                   |                                      |
+  question ---> [5] router: plan -----------------------------+           |
+                     |                                         |           |
+                     +--> [6] search: chunks for each part <---|-----------+
+                     +--> [7] table agent: one SQL query --> rows + cells + table notes
+                     +--> [8] comparison: both versions loaded whole
+                                   |
+                     [9] answerer: sentences, each citing its evidence
+                                   |
+                     [10] answer + sources + cost + trace
+```
+
+| Step | What happens | Component | Store | Model |
+|---|---|---|---|---|
+| 1 | Each file is read; every piece keeps its file, page, sheet and cell; unreadable files and scanned pages are recorded | `ojrag/ingest.py` | memory | none |
+| 2 | Text is cut into chunks of up to 100 words, each labelled with the document's title, version line and place (the strategy that measured best) | `ojrag/chunk.py` | memory | none |
+| 3 | Tables become SQLite tables with typed columns, the printed text and the cell address of every value; only SELECT may run | `ojrag/tables.py` | SQLite in memory | none |
+| 4 | A keyword index (BM25) and a vector index (TF-IDF over words and letter groups) | `ojrag/search.py` | memory | none |
+| 5 | The router splits the question into parts, marks which need tables, and names files to compare | `ojrag/agents.py` | none | `claude-opus-5-5`, low effort |
+| 6 | Hybrid search with rerank picks the 5 best chunks per part, plus 2 from each file the router named | `ojrag/search.py` | index | none |
+| 7 | The table agent writes one SELECT; it runs on the store; the rows come back with their cells and the table's notes | `ojrag/agents.py`, `ojrag/tables.py` | SQLite | `claude-opus-5-5`, low effort |
+| 8 | When two versions are compared, both are loaded whole | `ojrag/agents.py` | memory | none |
+| 9 | The answerer writes sentences; each lists its figures and the evidence it rests on; missing or unreadable values are answered "Not on file" | `ojrag/agents.py` | none | `claude-opus-5-5`, medium effort |
+| 10 | The answer, its sources, tokens, cost and the full trace are returned | `ojrag/cli.py` | none | none |
+
+The full configuration adds a comparer (a model call after step 8) and a checker (after step 9). It is
+measured but not kept: on fresh proof 2 its checker removed a right answer. Full design and reasons:
+[ARCHITECTURE.md](ARCHITECTURE.md) and [docs/DESIGN-CHOICES.md](docs/DESIGN-CHOICES.md).
+
+## Deploying it in a company
+
+**On your own servers or cloud.** OJ RAG is a Python package with no service of its own to host. Install it
+on any machine or container with Python 3.10 or newer, next to the files. Steps, offline install, security
+limits and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md).
+
+**With your own key.** Answers use the Anthropic API under your organisation's key
+(`ANTHROPIC_API_KEY`); the files stay on your machine. What is sent: the question, the file list, the table
+descriptions and the retrieved text ([docs/INSTALL.md](docs/INSTALL.md), "What leaves your machine").
+Choose the model with `--model` or `OJRAG_MODEL`. A local or open model is not supported yet.
+
+**Your sources.** Today the source is a folder: point `--corpus` at a shared drive, a synced SharePoint or
+Drive folder, or an export directory. Live connectors are not built.
+
+## Using it from your own applications
+
+**Python library** (works today):
+
+```python
+from ojrag.agents import Corpus, ask
+
+corpus = Corpus("/path/to/your/files")                     # read once
+result = ask(corpus, "What is our notice period with Thornbury?", config="slim")
+print(result["answer"]["answer"])                          # the answer with [e1]-style citations
+print(result["evidence"])                                  # each cited item: file, page or cell, text
+print(result["totals"])                                    # calls, tokens, cost in USD
+```
+
+**Command line** (works today): `ojrag ask --corpus <folder> --config slim "<question>"`, with `--json` for
+the full trace, so any script or scheduler can call it.
+
+**HTTP API and chat screen:** not built yet. An application can call the Python library or the command line
+today.
+
+## Install and first run
 
 ```bash
 git clone https://github.com/ajayjetty/oj-rag.git
@@ -37,13 +124,6 @@ python3 -m venv .venv
 ```
 
 ```bash
-.venv/bin/pip install .
-```
-
-That installs three readers (`pypdf`, `openpyxl`, `python-docx`) and the `ojrag` command. To answer
-questions with Claude as well:
-
-```bash
 .venv/bin/pip install ".[model]"
 ```
 
@@ -51,48 +131,16 @@ questions with Claude as well:
 export ANTHROPIC_API_KEY=your-key
 ```
 
-Checked on 2026-12-05: a clean clone on macOS, Python 3.9.6 (readers already present), ran install,
-`files`, `search`, `tables`, `sql` and `ask --dry-run`; the install with `[model]` on Python 3.12.8 ran
-the two paid answer runs through the same pipeline `ask` uses.
-
-## Use
-
-Point `--corpus` at any folder. Every PDF, DOCX, XLSX, CSV, EML and TXT under it is read.
-
 ```bash
-.venv/bin/ojrag files --corpus corpus/sources
+.venv/bin/ojrag ask --corpus corpus/sources --config slim "What is the price of the anchor bolt QH-0104?"
 ```
 
-Lists what was read, how many tables were found, and which scanned pages could not be read.
+About $0.04 a question on `claude-opus-5-5`. Leave out `[model]` and the key to use only the free commands:
+`files` (what was read), `search`, `tables` and `sql` (read-only), and `ask --dry-run`. Without
+`--config slim`, `ask` still runs the full configuration.
 
-```bash
-.venv/bin/ojrag search --corpus corpus/sources "lock nut BW-1005 price"
-```
-
-Shows the top chunks and tables with their file and page. Free, no model.
-
-```bash
-.venv/bin/ojrag tables --corpus corpus/sources
-```
-
-Shows each table's name, columns and types. SQL column names are the headers exactly as printed. Every
-column C has `C` (typed value), `C__text` (as printed) and `C__cell` (address). A query that names a
-column that does not exist is refused.
-
-```bash
-.venv/bin/ojrag sql --corpus corpus/sources 'SELECT "Country", "Value (GBP) / Net", "Value (GBP) / Net__cell" FROM "t2_daily_sales_2009_12_01_by_country"'
-```
-
-Runs a query. Only SELECT runs: SQLite itself refuses writes, PRAGMA and ATTACH.
-
-```bash
-.venv/bin/ojrag ask --corpus corpus/sources "Across every source, what is the lowest price for BW-1005?"
-```
-
-Runs the router, retrievers, table agent, comparer, answerer and checker, then prints the answer, its
-sources, the token count, the cost and the time. Add `--config slim` to skip the comparer and checker,
-`--dry-run` to see each agent's prompt size with nothing sent, or `--json` for the full trace. The default model is `claude-opus-5-5`; set another with
-`--model` or `OJRAG_MODEL`.
+Checked: install with `[model]` on Python 3.12.8 (macOS); the free commands from a clean clone on Python
+3.9.6; Linux and Windows not checked.
 
 ## Check it yourself
 
@@ -100,25 +148,34 @@ sources, the token count, the cost and the time. Add `--config slim` to skip the
 python3 -m unittest discover -s tests
 ```
 
-Twenty-two free checks, among them: every file read, scans flagged, merged headers joined, "TBD" kept as not a number, an
-exact sum, the store is read-only, unknown column names refused, the figure check, a withdrawn statement is
-left out of the answer, a code figure-check miss never removes a sentence, the slim configuration calls no
-comparer or checker, a dry run sends nothing, and the scorer gives the key's own answers full marks.
+22 free checks (no key, no network), among them: every test file is read; bad files never stop the rest;
+SELECT is the only statement the store runs; merged headers are joined; "TBD" stays "not a number"; sums are
+exact; the scorer gives the answer key full marks.
 
 ```bash
 python3 eval/retrieval.py runs/my-run
 ```
 
-Repeats the free retrieval measurement in METRICS.md. Results are the same on every run (no randomness).
+Repeats the free search measurement in METRICS.md; results are identical on every run.
 
-## Your data and your key
+## Documents
 
-Search, tables and SQL run on your machine and send nothing anywhere. `ask` sends the question and the
-retrieved text to the Anthropic API under your key. There are no user accounts, no access control and no
-audit log: put it behind your own controls. The index is rebuilt in memory on every command, which is
-fast for hundreds of files and untested beyond that.
+| File | What it holds |
+|---|---|
+| [METRICS.md](METRICS.md) | Every measured result, failures first |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | The design in detail |
+| [docs/INSTALL.md](docs/INSTALL.md) | Installing for a team or company |
+| [docs/DESIGN-CHOICES.md](docs/DESIGN-CHOICES.md) | Why each choice, in plain words |
+| [docs/ENTERPRISE-PLAN.md](docs/ENTERPRISE-PLAN.md) | Each layer of the OpenJetty enterprise standard: done, missing, next |
+| [docs/CODE-REVIEW-2026-12-06.md](docs/CODE-REVIEW-2026-12-06.md) | The whole-repository review and its fixes |
+| [eval/README.md](eval/README.md), [eval/fresh2/README.md](eval/fresh2/README.md) | The question sets and how they were made |
+| [corpus/SOURCES.md](corpus/SOURCES.md) | Test files and their licences |
+| [CHANGELOG.md](CHANGELOG.md), [STATUS.md](STATUS.md) | Version history and where things stand |
 
-## Licence
+Not written yet (required by the OpenJetty enterprise standard): LAYERS, EVALUATION, COST, DEPLOY, SCALING,
+GOVERNANCE and TRACE documents.
 
-MIT. The test corpus mixes MIT files and a slice of UCI Online Retail II (CC BY 4.0); see
-corpus/SOURCES.md. Private repository until the owner says publish. Contact: hello@openjetty.ai
+## Licence and contact
+
+MIT. The test corpus mixes MIT files and slices of UCI Online Retail II (CC BY 4.0); see corpus/SOURCES.md.
+Contact: hello@openjetty.ai

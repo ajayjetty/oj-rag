@@ -17,3 +17,10 @@ Nothing was downloaded for this corpus. Every file was already on disk. Rebuild 
 
 The scans are grey bars, not text: a question about them has the known answer "not readable".
 The UK payment practices file on disk was not used: its licence page has not been opened.
+
+## Fresh question sets
+
+The two fresh sets have their own corpora, built after the code freezes: `corpus/fresh/` (IT vendors, 11 files)
+and `corpus/fresh2/` (a freight company's fleet files, 12 files). Each is made up for testing except one slice
+of UCI Online Retail II (CC BY 4.0, Chen 2012): rows dated 2011-03-01 and 2010-06-15. Details:
+eval/fresh/README.md and eval/fresh2/README.md.

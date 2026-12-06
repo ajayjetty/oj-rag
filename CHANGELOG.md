@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 (2026-12-06)
+- Fix 4 development check passed (full and slim 42 of 42, 0 invented, scorer v3); code frozen at freeze-fresh-2.
+- Fresh proof 2 (32 unseen questions, 12 new files): slim 32 of 32, full 31 of 32 (one right answer withdrawn by its checker; one number flagged by a scorer limit), baseline 28 of 32. Slim is the configuration kept, by the rule set before the run.
+- README rewritten: what it is, the numbered diagram and step table, deployment, embedding (library and command line; HTTP API and chat not built), results failures first.
+
 ## 0.6.0 (2026-12-06)
 - Security: the table store runs SELECT only, enforced by a SQLite authorizer (PRAGMA, ATTACH and writes refused).
 - Ingestion never stops on a bad file (recorded as unreadable with the reason); HTML-only email read; UTF-8 with byte-order mark and cp1252 text read; CSVs that are not tables kept as text; repeated Word table headers and merged titles fixed.
