@@ -1,0 +1,9 @@
+Date,Card,Van,Litres,Amount (GBP),Type
+2026-07-02,FC-11,V01,72.5,104.40,Purchase
+2026-07-03,FC-12,V07,80.0,115.20,Purchase
+2026-07-08,FC-13,V03,91.25,131.40,Purchase
+2026-07-09,FC-12,V07,,-15.20,Refund
+2026-07-15,FC-14,V09,68.0,97.92,Purchase
+2026-07-21,FC-11,V01,75.0,108.00,Purchase
+2026-07-28,FC-15,V12,70.0,pending,Purchase
+2026-08-04,FC-13,V03,88.0,126.72,Purchase

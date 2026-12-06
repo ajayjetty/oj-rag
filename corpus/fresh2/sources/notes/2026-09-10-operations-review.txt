@@ -1,0 +1,12 @@
+OPERATIONS REVIEW: MINUTES
+Date: 10 September 2026
+Company: Made-up Freight Co (made up, for testing)
+Present: Operations Director (chair), Fleet Manager, Finance Lead
+
+Decisions:
+1. Replace the 3 oldest vans in Q1 2027.
+2. Adopt telematics on every van from 1 November 2026, at GBP 18 per van per month.
+
+Actions:
+1. Fleet Manager: get the repair quote for van V05 by 24 September 2026.
+2. Finance Lead: check the September lease invoice includes the V03 excess mileage charge.
