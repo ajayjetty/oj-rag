@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -101,6 +102,123 @@ class Free(unittest.TestCase):
             s = answers.score_one(q, res)
             self.assertTrue(s["correct"], q["id"])
             self.assertEqual(s["invented"], [], q["id"])
+
+
+class Fix4(unittest.TestCase):
+    """Fix 4 and the code-review fixes (eval/FIX-4.md)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.c = Corpus(CORPUS)
+
+    def test_only_select_runs(self):
+        name = self.c.table_names[0]
+        for sql in ("PRAGMA query_only = OFF", "CREATE TABLE x(a)", "ATTACH DATABASE ':memory:' AS o",
+                    f'DELETE FROM "{name}"', f'INSERT INTO "{name}" ("_row") VALUES (1)'):
+            with self.assertRaises(Exception, msg=sql):
+                self.c.run_sql(sql)
+
+    def test_column_from_other_table_refused(self):
+        reg = next(n for n, t in zip(self.c.table_names, self.c.tables) if t.file == "accounts/register.csv")
+        with self.assertRaises(Exception):
+            self.c.run_sql(f'SELECT "Price" FROM "{reg}"')  # "Price" exists only in other tables
+        with self.assertRaises(Exception):
+            self.c.run_sql(f"SELECT /* it's */ \"Nope\" FROM \"{reg}\"")
+
+    def test_bad_files_do_not_stop_the_corpus(self):
+        import docx
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "corrupt.pdf"), "wb") as f:
+                f.write(b"%PDF-1.4 not really a pdf")
+            with open(os.path.join(d, "html.eml"), "w") as f:
+                f.write("From: a@x.example\nTo: b@x.example\nSubject: s\nContent-Type: text/html; charset=utf-8\n\n"
+                        "<p>Price is <b>$5.00</b></p>\n")
+            with open(os.path.join(d, "cp.csv"), "wb") as f:
+                f.write("Item,Price\nCaf\u00e9,2.50\nTh\u00e9,1.25\n".encode("cp1252"))
+            with open(os.path.join(d, "names.csv"), "w") as f:
+                f.write("Name,Email\nAnn,a@x.example\nBo,b@x.example\n")
+            with open(os.path.join(d, "bom.csv"), "wb") as f:
+                f.write(b"\xef\xbb\xbfItem,Price,Qty\nA,1.5,2\nB,2.5,3\n")
+            doc = docx.Document()
+            t = doc.add_table(rows=2, cols=3)
+            for j, v in enumerate(["Item", "", ""]):
+                t.cell(0, j).text = v
+            for j, v in enumerate(["A", "1", "2"]):
+                t.cell(1, j).text = v
+            doc.save(os.path.join(d, "dup.docx"))
+            c = Corpus(d)
+            by = {x.file: x for x in c.docs}
+            self.assertEqual(len(by), 6)
+            self.assertTrue(any(b.unreadable for b in by["corrupt.pdf"].blocks))
+            self.assertIn("$5.00", by["html.eml"].blocks[0].text)
+            self.assertEqual([r["Item"]["text"] for r in by["cp.csv"].tables[0].rows], ["Caf\u00e9", "Th\u00e9"])
+            self.assertEqual(by["names.csv"].tables, [])
+            self.assertIn("Ann", by["names.csv"].blocks[0].text)
+            self.assertEqual(by["bom.csv"].tables[0].columns[0], "Item")
+            row = by["dup.docx"].tables[0].rows[0]
+            self.assertEqual(sorted(v["text"] for k, v in row.items() if not k.startswith("_")), ["1", "2", "A"])
+
+    def test_query_result_carries_table_notes(self):
+        res = ask(self.c, "What were total net sales to France on 1 December 2009?", Model(dry_run=True), dry_run=True)
+        self.assertIsNotNone(res)  # dry run makes no SQL; check the context builder directly
+        name = next(n for n, t in zip(self.c.table_names, self.c.tables) if t.sheet == "By country")
+        used = self.c.tables_in(f'SELECT "Country" FROM "{name}"')
+        self.assertEqual([n for n, _ in used], [name])
+        self.assertIn("Returns are invoices whose number starts with C. Net = Sales + Returns.",
+                      [x["text"] for x in used[0][1].notes])
+
+    def test_slim_loads_both_files_for_a_comparison(self):
+        class Planner(Model):
+            def __init__(self):
+                super().__init__(dry_run=True)
+
+            def call(self, agent, system, user, schema, effort, ledger, max_tokens=16000):
+                super().call(agent, system, user, schema, effort, ledger, max_tokens)
+                if agent == "router":
+                    return {"sub_questions": [{"text": "what changed", "target": "documents"}],
+                            "compare": ["supplier-portal/1-price-list-brindlewick.pdf",
+                                        "supplier-portal/4-price-list-brindlewick-november.pdf"], "files": []}
+                return None
+        res = ask(self.c, "Which items were dropped between October and November?", Planner(), dry_run=True, config="slim")
+        locs = {(e["file"], e["loc"]) for e in res["evidence"]}
+        for f in ("supplier-portal/1-price-list-brindlewick.pdf", "supplier-portal/4-price-list-brindlewick-november.pdf"):
+            self.assertTrue({(f, "p1"), (f, "p2")} <= locs, f)
+        self.assertNotIn("comparer", {c["agent"] for c in res["ledger"]})
+
+    def test_scorer_v3_derived_needs_working(self):
+        q = {"id": "x", "type": "excel", "absent": False, "values": [{"value": 505.3, "unit": "GBP"}],
+             "evidence": [], "question": "Total?"}
+        ev = [{"id": "e1", "file": "", "loc": "", "text": "1 2 3 5 10 100 25 40 60 505.30 7.95", "addrs": []}]
+        shown = {"answer": {"answer": "Total 505.30 [e1]. Line: 2 x 7.95 = 15.90 [e1].", "claims": []}, "evidence": ev}
+        s = answers.score_one(q, shown, v3=True)
+        self.assertEqual((s["derived"], s["invented"]), ([15.9], []))
+        hidden = {"answer": {"answer": "Total 505.30 [e1], 12 boxes [e1].", "claims": []}, "evidence": ev}
+        s = answers.score_one(q, hidden, v3=True)
+        self.assertEqual(s["invented"], [12.0])
+        s2 = answers.score_one(q, hidden, v2=True)
+        self.assertEqual(s2["invented"], [])  # v2 classed it as derived (2 x 6 is not in pool, but 2+10 is)
+
+    def test_scorer_v3_ignores_withdrawal_line_and_counts_unknown_ids(self):
+        q = {"id": "x", "type": "single_doc", "absent": False, "values": [{"value": 4, "unit": "hours"}],
+             "evidence": [{"file": "a.pdf", "loc": "p1"}], "question": "How fast?"}
+        res = {"answer": {"answer": "Within 4 hours [e1] [e9].\n\n3 statements withdrawn: the cited files do not state them.",
+                          "claims": []},
+               "evidence": [{"id": "e1", "file": "a.pdf", "loc": "p1", "text": "4 hours", "addrs": [["a.pdf", "p1", 1, "", ""]]}]}
+        s = answers.score_one(q, res, v3=True)
+        self.assertEqual(s["invented"], [])
+        self.assertEqual(s["cite_precision"], 0.5)
+
+    def test_word_numbers_split_at_punctuation(self):
+        self.assertEqual([v for v, _ in answers.word_numbers("one, two or three", stop_at_punct=True)], [1.0, 2.0, 3.0])
+
+    def test_key_answers_score_correct_v3(self):
+        for path in (os.path.join(ROOT, "eval", "questions.jsonl"), os.path.join(ROOT, "eval", "fresh", "questions.jsonl")):
+            for q in answers.load_questions("all", path=path):
+                res = {"answer": {"answer": q["answer"], "claims": []},
+                       "evidence": [{"id": "e1", "file": "", "loc": "", "text": q["answer"], "addrs": []}]}
+                s = answers.score_one(q, res, v3=True)
+                self.assertTrue(s["correct"], q["id"])
+                self.assertEqual(s["invented"], [], q["id"])
 
 
 if __name__ == "__main__":

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 (2026-12-06)
+- Security: the table store runs SELECT only, enforced by a SQLite authorizer (PRAGMA, ATTACH and writes refused).
+- Ingestion never stops on a bad file (recorded as unreadable with the reason); HTML-only email read; UTF-8 with byte-order mark and cp1252 text read; CSVs that are not tables kept as text; repeated Word table headers and merged titles fixed.
+- Column-name check limited to the tables a query reads; comments ignored; on Python 3.12+ SQLite's double-quoted-string mode is off.
+- Fix 4: query results carry their table's notes; the checker accepts comparisons and totals worked out from stated facts; slim loads both files for a comparison.
+- Scorer v3: stricter derived class, withdrawal line not scored, unknown citation ids are misses, number words split at punctuation, whole-word text matching.
+- Table cards built in linear time; strict page pattern; safe resume of a stopped run.
+- 22 free tests. Paid development rerun pending the owner's yes.
+
 ## 0.5.0 (2026-12-06)
 - Fix 3 (eval/FIX-3.md, declared first, owner approved): the code figure check only notes, never deletes; only the model checker withdraws a sentence.
 - New slim configuration (router, retrievers, table agent, answerer; no comparer, no checker): `ojrag ask --config slim`, `eval/answers.py run --system slim`.

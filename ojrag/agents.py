@@ -15,7 +15,7 @@ from . import chunk
 from .ingest import ingest
 from .llm import Ledger, Model
 from .search import Index
-from .tables import card, load, unknown_identifiers
+from .tables import card, identifiers, load, lock, schema, unknown_identifiers
 
 SEARCH_MODE = "hybrid+rerank"   # chosen on the tune split (METRICS.md)
 K = 5                           # chunks per sub-question
@@ -35,6 +35,8 @@ class Corpus:
         self.tables = [t_ for d in self.docs for t_ in d.tables]
         self.con, self.table_names = load(self.tables)
         self.con.execute("PRAGMA query_only = ON")
+        self.schema = schema(self.con)
+        lock(self.con)  # fix 4: SELECT only, enforced by SQLite
         self.cards = {n: card(t_, n) for t_, n in zip(self.tables, self.table_names)}
         self.build_ms = (time.perf_counter() - t) * 1000
 
@@ -56,8 +58,13 @@ class Corpus:
                 return d.blocks
         return []
 
+    def tables_in(self, sql):
+        """(name, Table) for each store table the query reads."""
+        names = identifiers(sql)[2]
+        return [(n, t) for n, t in zip(self.table_names, self.tables) if n.lower() in names]
+
     def run_sql(self, sql):
-        bad = unknown_identifiers(self.con, sql)
+        bad = unknown_identifiers(self.schema, sql)
         if bad:
             # SQLite would read an unknown "name" as a text literal and return wrong data silently (fix 1).
             raise sqlite3.OperationalError("unknown quoted name(s): " + ", ".join(bad)
@@ -148,17 +155,21 @@ Write the answer as "sentences", in reading order. Each sentence carries the exa
 written in it) and the evidence ids it rests on. A list item is one sentence starting with "- ".
 In "not_on_file", list each part of the question the evidence does not answer."""
 
-CHECK_SYS = """You check an answer against its evidence. For each claim, decide whether the cited evidence states it.
-A claim is unsupported if it adds a figure, unit, basis or conclusion the evidence does not state."""
+CHECK_SYS = """You check an answer against its evidence. For each sentence, decide whether its cited evidence supports it.
+A sentence is supported when every fact in it (figure, date, name, cell, source, sender) is stated in the evidence it
+cites. A comparison, ranking, total or difference worked out from facts the evidence states is supported. Restating
+the question's own terms is supported. A sentence is unsupported when it states a fact, cell, source, sender or
+attribution that the evidence does not give, or gets one wrong. Give the reason for every unsupported verdict."""
 
 
 def finish_answer(raw, withdrawn=()):
     """Fix 2: the answer shown is the answerer's sentences joined, leaving out any the checker withdrew.
-    `claims` keeps every sentence (for the checker and the scorer's citations); withdrawn text stays in
-    `withdrawn`, never in `answer`."""
+    `claims` keeps the sentences shown, `all_sentences` every sentence the answerer wrote; withdrawn text
+    stays in `withdrawn`, never in `answer`."""
     if not raw or raw.get("_refused") or raw.get("_cut_off"):
         return raw
     sents = raw["sentences"]
+    withdrawn = {i for i in withdrawn if isinstance(i, int) and 0 <= i < len(sents)}  # review 13
     out, prev_item = "", False
     for i, s in enumerate(sents):
         if i in withdrawn:
@@ -268,9 +279,15 @@ def ask(corpus, question, model=None, dry_run=False, config="full"):
         for attempt in (1, 2):
             try:
                 cols, rows = corpus.run_sql(out["sql"])
-                text = json.dumps({"sql": out["sql"], "columns": cols, "rows": rows}, default=str)
-                evidence.append({"id": f"e{len(evidence) + 1}", "file": _table_file(corpus, out["table"]),
-                                 "loc": f"query on {out['table']}", "text": text, "addrs": []})
+                used = corpus.tables_in(out["sql"])
+                # Fix 4 A: the result carries its tables' title rows and notes (e.g. "Net = Sales + Returns").
+                context = [{"table": n, "file": t.file, "sheet": t.sheet, "title": t.title_rows,
+                            "notes": [x["text"] for x in t.notes]} for n, t in used]
+                text = json.dumps({"sql": out["sql"], "tables": context, "columns": cols, "rows": rows}, default=str)
+                files = sorted({t.file for _, t in used}) or ["unknown table"]
+                evidence.append({"id": f"e{len(evidence) + 1}", "file": files[0],
+                                 "loc": f"query on {', '.join(n for n, _ in used) or out['table']}", "text": text,
+                                 "addrs": [(t.file, f"query on {n}", 0, "", t.sheet) for n, t in used]})
                 trace["sql"].append({"sql": out["sql"], "rows": len(rows), "attempt": attempt})
                 break
             except sqlite3.Error as err:
@@ -282,17 +299,19 @@ def ask(corpus, question, model=None, dry_run=False, config="full"):
                 if out is None or out.get("_refused") or out.get("_cut_off"):
                     break
 
-    # 4. Comparer: both files whole, as evidence.
+    # 4. Comparison: both files whole, as evidence, in both configurations (fix 4 C); the comparer model call
+    #    runs in full only.
     comparison = None
     files = plan.get("compare", [])
-    if config == "full" and len(files) == 2:
+    if len(files) == 2:
         comp_ev = []
         for f in files:
             for b in corpus.file_blocks(f):
                 e = {"id": f"e{len(evidence) + 1}", "file": f, "loc": b.loc, "text": b.text,
-                     "addrs": [(b.file, b.loc, b.page, b.heading, "")]}
+                     "addrs": [chunk._addr(b)]}
                 evidence.append(e)
                 comp_ev.append(e)
+    if config == "full" and len(files) == 2:
         comparison = model.call("comparer", COMPARE_SYS,
                                 f"Question: {question}\n\nEvidence:\n{_evidence_text(comp_ev)}",
                                 COMPARE_SCHEMA, "medium", ledger)
@@ -331,13 +350,6 @@ def ask(corpus, question, model=None, dry_run=False, config="full"):
     return {"question": question, "answer": ans, "evidence": [{k: v for k, v in e.items() if k != "addrs"} | {"addrs": [list(a) for a in e["addrs"]]} for e in evidence],
             "trace": trace, "ledger": ledger.calls, "totals": ledger.totals(),
             "ms": round((time.perf_counter() - t0) * 1000, 1)}
-
-
-def _table_file(corpus, name):
-    for n, t in zip(corpus.table_names, corpus.tables):
-        if n == name:
-            return t.file
-    return name
 
 
 # ------------------------------------------------------------------ baseline

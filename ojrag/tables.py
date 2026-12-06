@@ -89,26 +89,67 @@ def card(t, name):
     for c in t.columns:
         if c in nums:
             continue
-        vals = []
+        vals = {}  # insertion-ordered set; stop once past the limit (review 12: linear, not quadratic)
         for r in t.rows:
             v = r[c]["text"]
-            if v and v not in vals:
-                vals.append(v)
+            if v:
+                vals[v] = None
+                if len(vals) > MAX_DISTINCT_IN_CARD:
+                    break
         if len(vals) <= MAX_DISTINCT_IN_CARD:
             lines.append(f"Values of {c}: " + "; ".join(vals))
     return "\n".join(lines)
 
 
-def identifiers(sql):
-    """Double-quoted names in a query, and the aliases or CTE names it defines. String literals in single
-    quotes are skipped. This reads SQL syntax only, never the meaning of words."""
+def schema(con):
+    """{table name lowercased: (table name, [column names])}, read once while the store is built (fix 4: the
+    authorizer refuses PRAGMA afterwards)."""
+    out = {}
+    for (tname,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'"):
+        out[tname.lower()] = (tname, [row[1] for row in con.execute(f"PRAGMA table_info({q(tname)})")])
+    return out
+
+
+_ALLOWED = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION}
+if hasattr(sqlite3, "SQLITE_RECURSIVE"):
+    _ALLOWED.add(sqlite3.SQLITE_RECURSIVE)
+
+
+def select_only(action, arg1, arg2, dbname, source):
+    """SQLite authorizer (fix 4, review 1): only SELECT, reading columns and calling functions. PRAGMA,
+    ATTACH, writes and schema changes are refused by SQLite itself, whatever the query says."""
+    return sqlite3.SQLITE_OK if action in _ALLOWED else sqlite3.SQLITE_DENY
+
+
+def lock(con):
+    """Make a built store read-only for queries from the model."""
+    if hasattr(con, "setconfig") and hasattr(sqlite3, "SQLITE_DBCONFIG_DQS_DML"):
+        # Python 3.12+: an unknown "name" is an error, not a text literal.
+        con.setconfig(sqlite3.SQLITE_DBCONFIG_DQS_DML, False)
+    con.set_authorizer(select_only)
+
+
+def _tokens(sql):
+    """SQL tokens: ("q", quoted name), ("w", word), ("p", punctuation). Single-quoted strings and comments are
+    skipped. This reads SQL syntax only, never the meaning of words."""
     toks, i, n = [], 0, len(sql)
     while i < n:
         ch = sql[i]
-        if ch == "'":
+        if ch == "-" and sql[i:i + 2] == "--":
+            j = sql.find("\n", i)
+            i = n if j < 0 else j + 1
+        elif ch == "/" and sql[i:i + 2] == "/*":
+            j = sql.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+        elif ch == "'":
             j = i + 1
-            while j < n and not (sql[j] == "'" and (j + 1 >= n or sql[j + 1] != "'")):
-                j += 2 if sql[j] == "'" else 1
+            while j < n:
+                if sql[j] == "'" and j + 1 < n and sql[j + 1] == "'":
+                    j += 2
+                elif sql[j] == "'":
+                    break
+                else:
+                    j += 1
             i = j + 1
         elif ch == '"':
             j, buf = i + 1, []
@@ -132,23 +173,41 @@ def identifiers(sql):
         else:
             toks.append(("p", ch))
             i += 1
+    return toks
+
+
+def identifiers(sql):
+    """Double-quoted names in a query, the aliases or CTE names it defines, and the tables it reads (after
+    FROM or JOIN, including comma lists)."""
+    toks = _tokens(sql)
     quoted = [v for k, v in toks if k == "q"]
-    defined = set()
+    defined, tables = set(), set()
     for a, b in zip(toks, toks[1:]):
         if a[0] == "w" and a[1].upper() == "AS" and b[0] in ("q", "w"):
             defined.add(b[1].lower())
     for a, b, c in zip(toks, toks[1:], toks[2:]):
         if a[0] in ("q", "w") and b[0] == "w" and b[1].upper() == "AS" and c == ("p", "("):
             defined.add(a[1].lower())
-    return quoted, defined
+    for i, t in enumerate(toks):
+        if t[0] == "w" and t[1].upper() in ("FROM", "JOIN"):
+            j = i + 1
+            while j < len(toks) and toks[j][0] in ("q", "w"):
+                tables.add(toks[j][1].lower())
+                if j + 1 < len(toks) and toks[j + 1] == ("p", ","):
+                    j += 2
+                else:
+                    break
+    return quoted, defined, tables
 
 
-def unknown_identifiers(con, sql):
-    """Quoted names in `sql` that are not a table, a column of any table, or an alias the query defines."""
-    known = set()
-    for (tname,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'"):
-        known.add(tname.lower())
-        for row in con.execute(f"PRAGMA table_info({q(tname)})"):
-            known.add(row[1].lower())
-    quoted, defined = identifiers(sql)
+def unknown_identifiers(sch, sql):
+    """Quoted names in `sql` that are not a table the query reads, a column of one of those tables, or an
+    alias the query defines (fix 4, review 2: a column of some other table no longer passes)."""
+    quoted, defined, tables = identifiers(sql)
+    used = [sch[t] for t in tables if t in sch]
+    if not used:
+        used = list(sch.values())
+    known = {name.lower() for name, _ in sch.values()}
+    for _, cols in used:
+        known |= {c.lower() for c in cols}
     return sorted({x for x in quoted if x.lower() not in known and x.lower() not in defined})

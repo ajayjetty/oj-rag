@@ -109,7 +109,7 @@ class Index:
                     fused[i] += 1.0 / (RRF_K + r)
             if mode == "hybrid+rerank":
                 terms = exact_terms(q)
-                top = sorted(fused, key=lambda i: -fused[i])[:pool]
+                top = sorted(fused, key=lambda i: -fused[i])[:max(pool, k)]  # review 15: never fewer than k
                 fused = {i: fused[i] + RERANK_WEIGHT * sum(1 for t in terms if t in self.units[i].index_text.lower())
                          for i in top}
         out, seen = [], set()

@@ -13,6 +13,7 @@ Questions with no key evidence (asked about something not in the corpus at all) 
 are left out of recall; they are scored later on the answer ("not on file").
 """
 import json
+import re
 import os
 import sys
 import time
@@ -28,11 +29,12 @@ MODES = ("bm25", "vector", "hybrid", "hybrid+rerank")
 
 
 def pages(loc):
-    if not loc.startswith("p"):
+    """ "p2" -> {2}, "p1-p2" -> {1, 2}; anything else -> None (file level). Review 11: strict pattern."""
+    m = re.fullmatch(r"p(\d+)(?:-p(\d+))?", loc)
+    if not m:
         return None
-    a, _, b = loc[1:].partition("-p")
-    a = int(a)
-    return set(range(a, int(b) + 1)) if b else {a}
+    a = int(m.group(1))
+    return set(range(a, int(m.group(2)) + 1)) if m.group(2) else {a}
 
 
 def matches(addr, ev):

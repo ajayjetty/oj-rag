@@ -5,6 +5,8 @@ never from the meaning of words.
 """
 import csv
 import email
+import html.parser
+import io
 import email.policy
 import os
 import re
@@ -119,9 +121,16 @@ def read_docx(path, rel):
             t = next(tables)
             tcount += 1
             grid = [[c.text.strip() for c in row.cells] for row in t.rows]
+            if not grid:
+                continue
             # A Word table is short: it is both a prose block (so the policy reads whole) and a table.
             buf.append("\n".join(" | ".join(r) for r in grid))
-            cols = grid[0]
+            cols = []
+            for ci, c in enumerate(grid[0]):  # repeated or blank headers kept apart (fix 4, review 3)
+                name = c or f"column {ci + 1}"
+                while name in cols:
+                    name += " (2)"
+                cols.append(name)
             rows = []
             for ri, r in enumerate(grid[1:], 2):
                 rows.append({**{c: {"value": parse_number(v), "text": v, "cell": f"table{tcount} r{ri}c{ci+1}",
@@ -141,7 +150,13 @@ def read_eml(path, rel):
     d = Doc(rel, "email")
     with open(path, "rb") as f:
         m = email.message_from_binary_file(f, policy=email.policy.default)
-    body = m.get_body(preferencelist=("plain",)).get_content()
+    part = m.get_body(preferencelist=("plain", "html"))
+    if part is None:
+        d.blocks.append(Block(rel, "message", f"{rel} has no text or HTML body. It was not read.", unreadable=True))
+        return d
+    body = part.get_content()
+    if part.get_content_type() == "text/html":
+        body = html_text(body)
     head = f"Email from {m['From']} to {m['To']}, {m['Date']}, subject: {m['Subject']}"
     # Lines starting with ">" are quoted earlier mail; kept, in their own block, so they are searchable
     # but never mistaken for the sender's own words.
@@ -153,11 +168,40 @@ def read_eml(path, rel):
     return d
 
 
+class _HTMLText(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("br", "p", "div", "tr", "li"):
+            self.parts.append("\n")
+
+
+def html_text(s):
+    """Text of an HTML body, line breaks kept at block tags (fix 4, review 10)."""
+    p = _HTMLText()
+    p.feed(s)
+    return "".join(p.parts)
+
+
+def read_text_file(path):
+    """UTF-8 with any byte-order mark removed, else cp1252 (fix 4, review 10)."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
+
+
 # ---------------------------------------------------------------- TXT (contracts)
 def read_txt(path, rel):
     d = Doc(rel, "text")
-    with open(path, encoding="utf-8") as f:
-        lines = [l.rstrip() for l in f.read().splitlines()]
+    lines = [l.rstrip() for l in read_text_file(path).splitlines()]
     title = " ".join(l for l in lines[:2] if l)
     for i, l in enumerate(lines, 1):
         if l.strip():
@@ -230,7 +274,7 @@ def build_table(rel, sheet, grid, merged_from, addr):
     if h > 0:
         above = grid[h - 1]
         spans = [merged_from.get((h, c + 1)) for c in range(width)]
-        if any(s and s[2] > 1 for s in spans) and sum(1 for v in above if _filled(v)) >= 2:
+        if any(s and s[2] > 1 for s in spans) and len(cells(h - 1)) >= 2:  # a merged title counts once (review 9)
             header_rows = [h - 1, h]
     cols = []
     for c in range(width):
@@ -292,11 +336,15 @@ def read_xlsx(path, rel):
 
 def read_csv(path, rel):
     d = Doc(rel, "csv")
-    with open(path, newline="", encoding="utf-8") as f:
-        grid = list(csv.reader(f))
+    grid = list(csv.reader(io.StringIO(read_text_file(path), newline="")))
     t = build_table(rel, "csv", grid, {}, lambda i, c: f"row {i+1}, col {col_letter(c)}")
     if t:
         d.tables.append(t)
+    else:
+        # Not table-shaped (no header row, or no numbers): kept as text, never dropped (fix 4, review 8).
+        text = "\n".join(", ".join(r) for r in grid if any(v.strip() for v in r))
+        if text:
+            d.blocks.append(Block(rel, "csv text", text, heading="csv text", doc_title=rel))
     return d
 
 
@@ -312,5 +360,12 @@ def ingest(root):
             if ext not in READERS:
                 continue
             p = os.path.join(dirpath, fn)
-            docs.append(READERS[ext](p, os.path.relpath(p, root)))
+            rel = os.path.relpath(p, root)
+            try:
+                docs.append(READERS[ext](p, rel))
+            except Exception as e:  # noqa: BLE001  one bad file never stops the corpus (fix 4, review 10)
+                d = Doc(rel, ext.lstrip("."))
+                d.blocks.append(Block(rel, "file", f"{rel} could not be read ({type(e).__name__}: {e}).",
+                                      unreadable=True))
+                docs.append(d)
     return docs

@@ -83,7 +83,7 @@ column that does not exist is refused.
 .venv/bin/ojrag sql --corpus corpus/sources 'SELECT "Country", "Value (GBP) / Net", "Value (GBP) / Net__cell" FROM "t2_daily_sales_2009_12_01_by_country"'
 ```
 
-Runs a read-only query. Writes are refused.
+Runs a query. Only SELECT runs: SQLite itself refuses writes, PRAGMA and ATTACH.
 
 ```bash
 .venv/bin/ojrag ask --corpus corpus/sources "Across every source, what is the lowest price for BW-1005?"
@@ -100,7 +100,7 @@ sources, the token count, the cost and the time. Add `--config slim` to skip the
 python3 -m unittest discover -s tests
 ```
 
-Thirteen free checks: every file read, scans flagged, merged headers joined, "TBD" kept as not a number, an
+Twenty-two free checks, among them: every file read, scans flagged, merged headers joined, "TBD" kept as not a number, an
 exact sum, the store is read-only, unknown column names refused, the figure check, a withdrawn statement is
 left out of the answer, a code figure-check miss never removes a sentence, the slim configuration calls no
 comparer or checker, a dry run sends nothing, and the scorer gives the key's own answers full marks.

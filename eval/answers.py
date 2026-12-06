@@ -85,9 +85,14 @@ WORD_TOKEN = re.compile(r"[a-z]+")
 MONTH_RE = "|".join(MONTHS)
 
 
-def word_numbers(text):
-    """(value, is_money) for each run of number words. "nine cents" -> 0.09, "twenty-four dollars" -> 24."""
-    toks = WORD_TOKEN.findall(text.lower().replace("-", " "))
+PUNCT_WORD_TOKEN = re.compile(r"[a-z]+|[,.;:()]")
+
+
+def word_numbers(text, stop_at_punct=False):
+    """(value, is_money) for each run of number words. "nine cents" -> 0.09, "twenty-four dollars" -> 24.
+    v3 (stop_at_punct): punctuation ends a run, so "one, two or three" is three numbers, not one sum."""
+    pattern = PUNCT_WORD_TOKEN if stop_at_punct else WORD_TOKEN
+    toks = pattern.findall(text.lower().replace("-", " "))
     out, cur, total, active = [], 0, 0, False
     for i, t in enumerate(toks + [""]):
         if t in UNITS:
@@ -148,13 +153,22 @@ def derived(x, pool):
     return False
 
 
-def score_one(q, res, v2=False):
+WITHDRAWN_LINE = re.compile(r"\s*\d+ statements? withdrawn: the cited files do not state (it|them)\.\s*$")
+
+
+def score_one(q, res, v2=False, v3=False):
+    """v1: the original rules. v2: eval/FIX-2.md. v3 (eval/FIX-4.md): v2 plus a stricter "derived" class, the
+    system's withdrawal line not scored, unknown citation ids counted as misses, number words split at
+    punctuation, and text key values matched as whole words."""
+    v2 = v2 or v3
     text = answer_text(res)
+    if v3:
+        text = WITHDRAWN_LINE.sub("", text)
     low = text.lower()
     says_nof = "not on file" in low
     found = nums(text)
     if v2:
-        found = found + [v for v, _ in word_numbers(text)]
+        found = found + [v for v, _ in word_numbers(text, stop_at_punct=v3)]
     if q["absent"]:
         correct = says_nof
     else:
@@ -165,6 +179,8 @@ def score_one(q, res, v2=False):
                 ok &= any(abs(n - v["value"]) < tol for n in found)
             elif v.get("unit") == "date":
                 ok &= any(f.lower() in low for f in date_forms(v["value"]))
+            elif v3:
+                ok &= re.search(r"(?<![a-z0-9])" + re.escape(str(v["value"]).lower()) + r"(?![a-z0-9])", low) is not None
             else:
                 ok &= str(v["value"]).lower() in low
         correct = ok
@@ -177,9 +193,13 @@ def score_one(q, res, v2=False):
         invented = [n for n in found if n not in allowed and not (1900 <= n <= 2100 and n == int(n))]
     else:
         cands = [v for v, s, e in digit_numbers(text) if not is_day_or_list(text, s, e)]
-        cands += [v for v, money in word_numbers(text) if money]
+        cands += [v for v, money in word_numbers(text, stop_at_punct=v3) if money]
         flagged = [n for n in cands if n not in allowed and not (1900 <= n <= 2100 and n == int(n))]
-        pool = sorted(allowed)
+        if v3:
+            # Derived only when both operands appear in the answer itself: the answer shows its working.
+            pool = sorted({v for v, _, _ in digit_numbers(text)} | {v for v, m in word_numbers(text, True) if m})
+        else:
+            pool = sorted(allowed)
         derived_nums = [n for n in flagged if derived(n, pool)]
         invented = [n for n in flagged if not derived(n, pool)]
     cited_ids = set(re.findall(r"\[(e\d+)\]", text))
@@ -194,7 +214,8 @@ def score_one(q, res, v2=False):
             return any(matches(tuple(ad), ev) for ad in e["addrs"])
         return e["file"] == ev["file"]  # SQL result: the table's file
 
-    prec = (sum(1 for e in cited if any(hit(e, ev) for ev in q["evidence"])) / len(cited)) if cited and q["evidence"] else None
+    denom = len(cited_ids) if v3 else len(cited)  # v3: a cited id that does not exist is a miss
+    prec = (sum(1 for e in cited if any(hit(e, ev) for ev in q["evidence"])) / denom) if denom and q["evidence"] else None
     rec = (sum(1 for ev in q["evidence"] if any(hit(e, ev) for e in cited)) / len(q["evidence"])) if q["evidence"] else None
     return {"id": q["id"], "type": q["type"], "absent": q["absent"], "correct": correct, "said_not_on_file": says_nof,
             "invented": invented, "derived": derived_nums, "cite_precision": prec, "cite_recall": rec,
@@ -210,7 +231,17 @@ def cmd_run(args):
     path = os.path.join(args.out, f"{args.system}.jsonl")
     done = set()
     if os.path.exists(path):
-        done = {json.loads(l)["id"] for l in open(path) if l.strip()}
+        good = []
+        with open(path) as f:
+            for l in f:
+                try:
+                    good.append(json.loads(l))
+                except json.JSONDecodeError:
+                    pass  # a half-written last line from a stopped run is dropped and asked again (review 15)
+        with open(path, "w") as f:
+            for r in good:
+                f.write(json.dumps(r, default=str) + "\n")
+        done = {r["id"] for r in good}
     model = Model(args.model)
     corpus = BaselineCorpus(args.corpus) if args.system == "baseline" else Corpus(args.corpus)
     for q in load_questions(args.split, args.ids, path=args.questions):
@@ -235,7 +266,7 @@ def cmd_score(args):
             continue
         res = {json.loads(l)["id"]: json.loads(l) for l in open(path) if l.strip()}
         qs = [q for q in load_questions("all", path=args.questions) if q["id"] in res]
-        rows = [score_one(q, res[q["id"]], v2=args.scorer == "v2") for q in qs]
+        rows = [score_one(q, res[q["id"]], v2=args.scorer == "v2", v3=args.scorer == "v3") for q in qs]
         present = [r for r in rows if not r["absent"]]
         absent = [r for r in rows if r["absent"]]
         cp = [r["cite_precision"] for r in rows if r["cite_precision"] is not None]
@@ -257,7 +288,7 @@ def cmd_score(args):
                         for t in sorted({r["type"] for r in rows})},
             "per_question": rows,
         }
-    name = "scores.json" if args.scorer == "v1" else "scores-v2.json"
+    name = {"v1": "scores.json", "v2": "scores-v2.json", "v3": "scores-v3.json"}[args.scorer]
     with open(os.path.join(args.out, name), "w") as f:
         json.dump(out, f, indent=1)
     print(json.dumps({s: {k: v for k, v in d.items() if k != "per_question"} for s, d in out.items()}, indent=1))
@@ -316,7 +347,7 @@ def main():
             s.add_argument("--pause", type=float, default=1.0, help="seconds between questions (keeps load low)")
     s = sub.add_parser("score")
     s.add_argument("--out", required=True)
-    s.add_argument("--scorer", default="v1", choices=["v1", "v2"])
+    s.add_argument("--scorer", default="v1", choices=["v1", "v2", "v3"])
     s.add_argument("--questions", default=QUESTIONS)
     a = p.parse_args()
     {"run": cmd_run, "score": cmd_score, "estimate": cmd_estimate}[a.cmd](a)

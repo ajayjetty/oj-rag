@@ -495,3 +495,23 @@ the fresh run (multi-agent 4, baseline 16) and the fix 3 development check (2 an
 are real arithmetic on stated values (line totals such as 2 x 7.95 = 15.90, differences such as $0.01 and
 190.00, a decrease of 8000) or counts such as "5 statements withdrawn". None is a made-up fact, so "0
 invented numbers" stands for these runs. The scorer will be tightened before any new set is scored.
+
+## Fix 4 free checks (2026-12-06)
+
+Declared first in [eval/FIX-4.md](eval/FIX-4.md) with the code-review fixes; option 1, decided by the
+orchestrator. The paid development rerun has not run.
+1. 22 free tests pass on Python 3.9.6 and 3.12.8. New ones: PRAGMA, ATTACH, CREATE, DELETE and INSERT are
+   refused; a corrupt PDF, an HTML-only email and a cp1252 CSV no longer stop the corpus; a CSV with no number
+   is kept as text; a byte-order mark no longer enters a column name; repeated Word table headers keep both
+   values; a column from another table and a name hidden behind a comment are refused; query results carry
+   their table's notes; slim loads both files whole for a comparison, with no comparer call; scorer v3 counts
+   a number as derived only when the answer shows its working, skips the withdrawal line, and counts unknown
+   citation ids as misses. **Passed.**
+2. Retrieval rerun (`runs/2026-12-06-retrieval-fix4/`): every recall, precision and word count is identical
+   to the published fix 1 run. **Passed, no change.**
+3. Fix 1 replay: q10 2.6 at Stock!E14, q11 8.9 net, q16 1730.0; no column name returned as a value.
+   **Passed.**
+4. Extra check, not in the pass rule: all 97 saved queries from answer runs 2 and 3 and the fresh run still
+   run under the stricter name check and the SELECT-only authorizer (0 refused).
+
+Next: the paid development rerun, 42 questions, full and slim, about $4.65, after the owner's yes.

@@ -12,9 +12,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 from ojrag.agents import Corpus  # noqa: E402
 
 c = Corpus(os.path.join(HERE, "..", "corpus", "sources"))
-names = set()
-for (tname,) in c.con.execute("SELECT name FROM sqlite_master WHERE type = 'table'"):
-    names |= {r[1] for r in c.con.execute(f'PRAGMA table_info("{tname}")')}
+names = {col for _, cols in c.schema.values() for col in cols}
 
 with open(sys.argv[1]) as f:
     runs = [json.loads(l) for l in f if l.strip()]
