@@ -17,7 +17,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 import answers  # noqa: E402
-from ojrag.agents import finish_answer  # noqa: E402
+
+
+def shown(sents, removed):
+    """How the fix 2 code showed an answer: the sentences joined, leaving out removed ones (historical)."""
+    return {"answer": " ".join(s["text"].strip() for i, s in enumerate(sents) if i not in removed),
+            "claims": [s for i, s in enumerate(sents) if i not in removed]}
 
 run = sys.argv[1]
 qs = {q["id"]: q for q in answers.load_questions("all", path=os.path.join(HERE, "fresh", "questions.jsonl"))}
@@ -29,15 +34,14 @@ for mode in ("as_run", "no_withdrawal", "model_only"):
     rows = []
     for r in res:
         a = r["answer"]
-        raw = {"sentences": a.get("all_sentences", a.get("claims", [])), "not_on_file": a.get("not_on_file", [])}
+        sents = (a or {}).get("all_sentences", (a or {}).get("claims", []))
         if mode == "as_run":
-            shown = a
+            view = a
         elif mode == "no_withdrawal":
-            shown = finish_answer(raw, set())
+            view = shown(sents, set())
         else:
-            bad = {x["claim_index"] for x in r["trace"]["check"]["model_unsupported"]}
-            shown = finish_answer(raw, bad)
-        s = answers.score_one(qs[r["id"]], {**r, "answer": shown}, v2=True)
+            view = shown(sents, {x["claim_index"] for x in r["trace"]["check"]["model_unsupported"]})
+        s = answers.score_one(qs[r["id"]], {**r, "answer": view}, v2=True)
         rows.append(s)
     out[mode] = {"correct": sum(x["correct"] for x in rows), "of": len(rows),
                  "invented": sum(len(x["invented"]) for x in rows), "derived": sum(len(x["derived"]) for x in rows),

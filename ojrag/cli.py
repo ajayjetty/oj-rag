@@ -29,8 +29,9 @@ def main(argv=None):
         if name == "ask":
             s.add_argument("--model", default=DEFAULT_MODEL)
             s.add_argument("--dry-run", action="store_true")
-            s.add_argument("--config", default="full", choices=["full", "slim"],
-                           help="full: all agents; slim: no comparer and no checker")
+            s.add_argument("--edition", default="standard", choices=["standard", "enterprise"],
+                           help="standard: the most accurate answer path; enterprise: the same answers plus a "
+                                "review that flags doubtful sentences (docs/EDITIONS.md)")
             s.add_argument("--json", action="store_true", help="print the full trace as JSON")
     a = p.parse_args(argv)
     c = Corpus(a.corpus)
@@ -54,7 +55,7 @@ def main(argv=None):
             print("\t".join("" if v is None else str(v) for v in r))
         print(f"({len(rows)} rows)")
     elif a.cmd == "ask":
-        res = ask(c, a.text, Model(a.model, dry_run=a.dry_run), dry_run=a.dry_run, config=a.config)
+        res = ask(c, a.text, Model(a.model, dry_run=a.dry_run), dry_run=a.dry_run, edition=a.edition)
         if a.json:
             print(json.dumps(res, indent=1, default=str))
             return
@@ -71,6 +72,10 @@ def main(argv=None):
             print("The answer was cut off at the token limit.")
         else:
             print(ans["answer"])
+            if ans.get("review_flags"):
+                print("\nReview flags (the cited files may not fully support these sentences):")
+                for f in ans["review_flags"]:
+                    print(f"  [flag {f['flag']}] " + "; ".join(f["reasons"]))
             print("\nSources:")
             cited = {x for cl in ans["claims"] for x in cl["evidence_ids"]}
             for e in res["evidence"]:

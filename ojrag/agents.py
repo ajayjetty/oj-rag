@@ -1,6 +1,7 @@
 """The agents and the pipeline that runs them for one question.
 
-    router -> retrievers (search code) + table agent (SQL) + comparer -> answerer -> checker
+    router -> retrievers (search code) + table agent (SQL) -> answerer            (standard edition)
+    router -> retrievers (search code) + table agent (SQL) -> answerer -> review   (enterprise edition)
 
 Every agent is one Claude call with a JSON schema. Evidence ids (e1, e2, ...) are given by code; the
 answerer can only cite ids it was given. Code never reads the meaning of words to decide what runs: the
@@ -94,15 +95,6 @@ SQL_SCHEMA = {
     "properties": {"sql": {"type": "string"}, "table": {"type": "string"}},
 }
 
-COMPARE_SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": ["added", "removed", "changed", "unchanged"],
-    "properties": {k: {"type": "array", "items": {
-        "type": "object", "additionalProperties": False, "required": ["item", "detail", "evidence_ids"],
-        "properties": {"item": {"type": "string"}, "detail": {"type": "string"},
-                       "evidence_ids": {"type": "array", "items": {"type": "string"}}}}}
-        for k in ("added", "removed", "changed", "unchanged")},
-}
-
 ANSWER_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["sentences", "not_on_file"],
     "properties": {
@@ -137,10 +129,6 @@ lists them, in double quotes. Always select the __text and __cell columns of
 every value you return, so the answer can cite cells. For sums and counts, return the aggregate and also the
 count of rows used. Quote identifiers with double quotes. Return the table you used."""
 
-COMPARE_SYS = """You compare two versions of a document, given as numbered evidence. List items added, removed,
-changed (with before and after) and, when asked about, unchanged. Each entry cites the evidence ids it comes from.
-Use only what the evidence states."""
-
 ANSWER_SYS = """You answer a question using only the numbered evidence given. Rules:
 - Every figure, date, code and name in your answer is followed by the evidence id it comes from, like [e3].
 - If the evidence does not hold the answer, or a value is blank, "TBD", "TBC", "-", "on request" or on an
@@ -155,37 +143,33 @@ Write the answer as "sentences", in reading order. Each sentence carries the exa
 written in it) and the evidence ids it rests on. A list item is one sentence starting with "- ".
 In "not_on_file", list each part of the question the evidence does not answer."""
 
-CHECK_SYS = """You check an answer against its evidence. For each sentence, decide whether its cited evidence supports it.
+CHECK_SYS = """You review an answer against its evidence. For each sentence, decide whether its cited evidence supports it.
 A sentence is supported when every fact in it (figure, date, name, cell, source, sender) is stated in the evidence it
 cites. A comparison, ranking, total or difference worked out from facts the evidence states is supported. Restating
 the question's own terms is supported. A sentence is unsupported when it states a fact, cell, source, sender or
 attribution that the evidence does not give, or gets one wrong. Give the reason for every unsupported verdict."""
 
 
-def finish_answer(raw, withdrawn=()):
-    """Fix 2: the answer shown is the answerer's sentences joined, leaving out any the checker withdrew.
-    `claims` keeps the sentences shown, `all_sentences` every sentence the answerer wrote; withdrawn text
-    stays in `withdrawn`, never in `answer`."""
+def finish_answer(raw, flags=None):
+    """The answer shown is every sentence the answerer wrote, joined in order. Nothing is ever removed
+    (deleting cost right answers three times). In the enterprise edition a sentence the review doubts keeps its
+    text and gets a marker "[flag N]"; the reasons are listed in `review_flags`, not in the answer text."""
     if not raw or raw.get("_refused") or raw.get("_cut_off"):
         return raw
     sents = raw["sentences"]
-    withdrawn = {i for i in withdrawn if isinstance(i, int) and 0 <= i < len(sents)}  # review 13
+    flags = {i: r for i, r in (flags or {}).items() if isinstance(i, int) and 0 <= i < len(sents)}
+    numbers = {i: n for n, i in enumerate(sorted(flags), 1)}
     out, prev_item = "", False
     for i, s in enumerate(sents):
-        if i in withdrawn:
-            continue
         t = s["text"].strip()
+        if i in numbers:
+            t += f" [flag {numbers[i]}]"
         item = t.startswith("- ")
         sep = "" if not out else ("\n" if item or prev_item or out.endswith(":") else " ")
         out += sep + t
         prev_item = item
-    if withdrawn:
-        n = len(withdrawn)
-        out += f"\n\n{n} statement{'s' if n > 1 else ''} withdrawn: the cited files do not state {'them' if n > 1 else 'it'}."
-    kept = [s for i, s in enumerate(sents) if i not in withdrawn]
-    return {"answer": out, "claims": kept, "all_sentences": sents,
-            "withdrawn": [sents[i]["text"] for i in sorted(withdrawn) if i < len(sents)],
-            "not_on_file": raw["not_on_file"]}
+    review = [{"flag": numbers[i], "sentence_index": i, "reasons": flags[i]} for i in sorted(flags)]
+    return {"answer": out, "claims": sents, "review_flags": review, "not_on_file": raw["not_on_file"]}
 
 
 def _evidence_text(ev):
@@ -215,25 +199,30 @@ def figure_in(fig, text):
 
 
 # ------------------------------------------------------------------ pipeline
-CONFIGS = ("full", "slim")
+EDITIONS = ("standard", "enterprise")
 
 
-def withdrawals(check):
-    """Fix 3: which sentences leave the answer. Only the model checker's "not supported" verdicts count; the
-    code figure check's failures stay in the trace as notes (it cannot tell "14,590.00 USD" from 14,590.00,
-    or a date written another way, so it must not delete)."""
-    return {x["claim_index"] for x in check["model_unsupported"]}
+def review_flags(check):
+    """Enterprise review: {sentence index: [reasons]}. Both the code figure check and the model checker only
+    flag; neither ever removes a sentence."""
+    out = {}
+    for f in check["figure_failures"]:
+        out.setdefault(f["claim_index"], []).append(f"figure not found as written in the cited evidence: {f['figure']}")
+    for x in check["model_unsupported"]:
+        out.setdefault(x["claim_index"], []).append(x["reason"])
+    return out
 
 
-def ask(corpus, question, model=None, dry_run=False, config="full"):
-    """config "full": router, retrievers, table agent, comparer, answerer, checker.
-    config "slim": router, retrievers, table agent, answerer (no comparer, no checker)."""
-    if config not in CONFIGS:
-        raise ValueError(f"config must be one of {CONFIGS}")
+def ask(corpus, question, model=None, dry_run=False, edition="standard"):
+    """edition "standard": router, retrievers, table agent, answerer (the most accurate path, measured).
+    edition "enterprise": the same answer path, then a review that flags doubtful sentences with reasons and
+    never removes anything (docs/EDITIONS.md)."""
+    if edition not in EDITIONS:
+        raise ValueError(f"edition must be one of {EDITIONS}")
     model = model or Model(dry_run=dry_run)
     ledger = Ledger()
     t0 = time.perf_counter()
-    trace = {"question": question, "config": config}
+    trace = {"question": question, "edition": edition}
 
     # 1. Router
     plan = model.call("router", ROUTER_SYS, f"Catalog:\n{corpus.catalog()}\n\nQuestion: {question}",
@@ -299,32 +288,21 @@ def ask(corpus, question, model=None, dry_run=False, config="full"):
                 if out is None or out.get("_refused") or out.get("_cut_off"):
                     break
 
-    # 4. Comparison: both files whole, as evidence, in both configurations (fix 4 C); the comparer model call
-    #    runs in full only.
-    comparison = None
+    # 4. Comparison: when the router names two files to compare, both go into the evidence whole.
     files = plan.get("compare", [])
     if len(files) == 2:
-        comp_ev = []
         for f in files:
             for b in corpus.file_blocks(f):
-                e = {"id": f"e{len(evidence) + 1}", "file": f, "loc": b.loc, "text": b.text,
-                     "addrs": [chunk._addr(b)]}
-                evidence.append(e)
-                comp_ev.append(e)
-    if config == "full" and len(files) == 2:
-        comparison = model.call("comparer", COMPARE_SYS,
-                                f"Question: {question}\n\nEvidence:\n{_evidence_text(comp_ev)}",
-                                COMPARE_SCHEMA, "medium", ledger)
-    trace["comparison"] = comparison
+                evidence.append({"id": f"e{len(evidence) + 1}", "file": f, "loc": b.loc, "text": b.text,
+                                 "addrs": [chunk._addr(b)]})
 
     # 5. Answerer
     user = f"Question: {question}\n\nEvidence:\n{_evidence_text(evidence)}"
-    if comparison and not comparison.get("_refused"):
-        user += "\n\nComparison already made from this evidence:\n" + json.dumps(comparison)
     raw = model.call("answerer", ANSWER_SYS, user, ANSWER_SCHEMA, "medium", ledger)
     ans = raw
 
-    # 6. Checker (full only): code check on every marked figure (notes), then the model check on each sentence.
+    # 6. Checks: the code figure check runs in both editions and only notes (trace). The enterprise edition adds
+    #    the model review; together they flag sentences in the answer, never remove them.
     check = {"figure_failures": [], "model_unsupported": []}
     if raw and not raw.get("_refused") and not raw.get("_cut_off"):
         ans = {"claims": raw["sentences"]}
@@ -334,14 +312,14 @@ def ask(corpus, question, model=None, dry_run=False, config="full"):
             for fig in c["figures"]:
                 if not figure_in(fig, cited):
                     check["figure_failures"].append({"claim_index": i, "figure": fig})
-        if config == "full" and ans["claims"]:
+        if edition == "enterprise" and ans["claims"]:
             claims = "\n".join(f"{i}. {c['text']} (cites {', '.join(c['evidence_ids'])})" for i, c in enumerate(ans["claims"]))
             v = model.call("checker", CHECK_SYS, f"Claims:\n{claims}\n\nEvidence:\n{_evidence_text(evidence)}",
                            CHECK_SCHEMA, "low", ledger)
             if v and not v.get("_refused") and not v.get("_cut_off"):
                 check["model_unsupported"] = [x for x in v["verdicts"] if not x["supported"]]
-        ans = finish_answer(raw, withdrawals(check))
-    elif dry_run and config == "full":
+        ans = finish_answer(raw, review_flags(check) if edition == "enterprise" else None)
+    elif dry_run and edition == "enterprise":
         # Dry run: count the checker prompt too, at the size the answer's evidence implies.
         model.call("checker", CHECK_SYS, f"Claims:\n(about 400 characters)\n\nEvidence:\n{_evidence_text(evidence)}",
                    CHECK_SCHEMA, "low", ledger)

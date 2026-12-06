@@ -9,7 +9,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "eval"))
 
-from ojrag.agents import Corpus, ask, figure_in, finish_answer, withdrawals  # noqa: E402
+from ojrag.agents import Corpus, ask, figure_in, finish_answer, review_flags  # noqa: E402
 from ojrag.llm import Model  # noqa: E402
 import answers  # noqa: E402
 
@@ -59,35 +59,34 @@ class Free(unittest.TestCase):
         self.assertTrue(figure_in("$1,250.00", "Owed 1,250.00"))
         self.assertFalse(figure_in("$20.08", "$1,204.50 per case of 60"))
 
-    def test_withdrawn_sentence_left_out(self):
-        raw = {"sentences": [{"text": "It rose from $0.18 to $0.19 [e1].", "figures": ["$0.18", "$0.19"], "evidence_ids": ["e1"]},
-                             {"text": "That is $0.01 more [e1].", "figures": ["$0.01"], "evidence_ids": ["e1"]}],
-               "not_on_file": []}
-        a = finish_answer(raw, {1})
-        self.assertNotIn("0.01", a["answer"])
-        self.assertTrue(a["answer"].endswith("1 statement withdrawn: the cited files do not state it."))
-        self.assertEqual(a["withdrawn"], ["That is $0.01 more [e1]."])
-
-    def test_code_check_only_notes(self):
-        """Fix 3: a code figure-check failure never removes a sentence; a model "not supported" verdict does."""
+    def test_review_flags_never_remove(self):
+        """Editions: a doubtful sentence keeps its text and gets a marker; the reasons are listed apart."""
         check = {"figure_failures": [{"claim_index": 0, "figure": "14,590.00 USD"}],
                  "model_unsupported": [{"claim_index": 1, "supported": False, "reason": "not stated"}]}
-        self.assertEqual(withdrawals(check), {1})
+        flags = review_flags(check)
+        self.assertEqual(sorted(flags), [0, 1])
         raw = {"sentences": [{"text": "Paid 14,590.00 USD [e1].", "figures": ["14,590.00 USD"], "evidence_ids": ["e1"]},
-                             {"text": "It was paid late [e1].", "figures": [], "evidence_ids": ["e1"]}],
+                             {"text": "It was paid late [e1].", "figures": [], "evidence_ids": ["e1"]},
+                             {"text": "Three invoices [e1].", "figures": [], "evidence_ids": ["e1"]}],
                "not_on_file": []}
-        a = finish_answer(raw, withdrawals(check))
-        self.assertIn("14,590.00 USD", a["answer"])
-        self.assertNotIn("paid late", a["answer"])
+        a = finish_answer(raw, flags)
+        self.assertEqual(a["answer"], "Paid 14,590.00 USD [e1]. [flag 1] It was paid late [e1]. [flag 2] Three invoices [e1].")
+        self.assertEqual([f["reasons"] for f in a["review_flags"]],
+                         [["figure not found as written in the cited evidence: 14,590.00 USD"], ["not stated"]])
+        plain = finish_answer(raw)
+        self.assertEqual(plain["review_flags"], [])
+        self.assertEqual(len(plain["claims"]), 3)
 
-    def test_slim_has_no_comparer_or_checker(self):
+    def test_editions(self):
         for q in ("What changed in Brindlewick's price for the hex bolt M6 x 30 between October and November?",
                   "What is the price of QH-0104?"):
-            res = ask(self.c, q, Model(dry_run=True), dry_run=True, config="slim")
-            agents = {c["agent"] for c in res["ledger"]}
-            self.assertFalse(agents & {"comparer", "checker"}, agents)
-            full = ask(self.c, q, Model(dry_run=True), dry_run=True, config="full")
-            self.assertIn("checker", {c["agent"] for c in full["ledger"]})
+            std = {c["agent"] for c in ask(self.c, q, Model(dry_run=True), dry_run=True)["ledger"]}
+            self.assertFalse(std & {"comparer", "checker"}, std)
+            ent = {c["agent"] for c in ask(self.c, q, Model(dry_run=True), dry_run=True, edition="enterprise")["ledger"]}
+            self.assertIn("checker", ent)
+            self.assertNotIn("comparer", ent)
+        with self.assertRaises(ValueError):
+            ask(self.c, "x", Model(dry_run=True), dry_run=True, edition="full")
 
     def test_dry_run_sends_nothing(self):
         res = ask(self.c, "What is the price of QH-0104?", Model(dry_run=True), dry_run=True)
@@ -167,7 +166,7 @@ class Fix4(unittest.TestCase):
         self.assertIn("Returns are invoices whose number starts with C. Net = Sales + Returns.",
                       [x["text"] for x in used[0][1].notes])
 
-    def test_slim_loads_both_files_for_a_comparison(self):
+    def test_standard_loads_both_files_for_a_comparison(self):
         class Planner(Model):
             def __init__(self):
                 super().__init__(dry_run=True)
@@ -179,7 +178,7 @@ class Fix4(unittest.TestCase):
                             "compare": ["supplier-portal/1-price-list-brindlewick.pdf",
                                         "supplier-portal/4-price-list-brindlewick-november.pdf"], "files": []}
                 return None
-        res = ask(self.c, "Which items were dropped between October and November?", Planner(), dry_run=True, config="slim")
+        res = ask(self.c, "Which items were dropped between October and November?", Planner(), dry_run=True, edition="standard")
         locs = {(e["file"], e["loc"]) for e in res["evidence"]}
         for f in ("supplier-portal/1-price-list-brindlewick.pdf", "supplier-portal/4-price-list-brindlewick-november.pdf"):
             self.assertTrue({(f, "p1"), (f, "p2")} <= locs, f)

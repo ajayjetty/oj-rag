@@ -6,7 +6,7 @@ Word policies, spreadsheets with merged headings and subtotal rows, CSV exports,
 and scans. It answers from text by searching it, and from tables by querying them, so a total over thousands
 of rows is exact.
 
-Open source (MIT) from OpenJetty. Version 0.6.0. Private repository until the owner says publish.
+Open source (MIT) from OpenJetty. Version 0.7.0. Private repository until the owner says publish.
 
 ## Results, failures first
 
@@ -17,7 +17,7 @@ Every figure below is measured and committed with its run log. Details: [METRICS
 | Fresh proof 1 (33 unseen questions, 2026-12-05) | **Failed.** Multi-agent 24 of 33, plain baseline 30 of 33. All 9 misses were right answers that the system's own checker deleted. Fixed in fix 3 |
 | Fix 3 development check | **Failed** its declared mark (40 of 42 against 41): the checker still removed two right answers, and slim did not load both documents for comparisons. Fixed in fix 4 |
 | Fix 4 development check (42 questions, used to build the fixes) | Passed: full and slim 42 of 42, 0 invented numbers |
-| **Fresh proof 2** (32 unseen questions on 12 new files, 2026-12-06) | **Slim 32 of 32**, 0 invented numbers, "not on file" on 6 of 6 absent questions, $0.038 per question. Full 31 of 32 (its checker withdrew a right "not on file" answer; one number flagged by a scorer limit). Plain baseline 28 of 32: it missed all four sums and counts over tables |
+| **Fresh proof 2** (32 unseen questions on 12 new files, 2026-12-06) | **Slim (now the standard edition) 32 of 32**, 0 invented numbers, "not on file" on 6 of 6 absent questions, $0.038 per question. Full 31 of 32 (its checker withdrew a right "not on file" answer; one number flagged by a scorer limit). Plain baseline 28 of 32: it missed all four sums and counts over tables |
 
 What this does not prove yet: the question sets are small (32 to 42); most test files are made up for testing
 (one dataset is real, UCI Online Retail II); scanned pages are not read (no OCR); it has run on one machine.
@@ -37,8 +37,8 @@ The plan for the missing pieces, in order: [docs/ENTERPRISE-PLAN.md](docs/ENTERP
 
 ## How it works
 
-The configuration kept after fresh proof 2 is **slim**. Steps 1 to 4 run when a folder is read; steps 5 to 10
-run for each question.
+This is the **standard edition**, the answer path kept after fresh proof 2. Steps 1 to 4 run when a folder
+is read; steps 5 to 10 run for each question.
 
 ```
   folder of files
@@ -71,9 +71,19 @@ run for each question.
 | 9 | The answerer writes sentences; each lists its figures and the evidence it rests on; missing or unreadable values are answered "Not on file" | `ojrag/agents.py` | none | `claude-opus-5-5`, medium effort |
 | 10 | The answer, its sources, tokens, cost and the full trace are returned | `ojrag/cli.py` | none | none |
 
-The full configuration adds a comparer (a model call after step 8) and a checker (after step 9). It is
-measured but not kept: on fresh proof 2 its checker removed a right answer. Full design and reasons:
-[ARCHITECTURE.md](ARCHITECTURE.md) and [docs/DESIGN-CHOICES.md](docs/DESIGN-CHOICES.md).
+Full design and reasons: [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/DESIGN-CHOICES.md](docs/DESIGN-CHOICES.md).
+
+## Two editions
+
+| Edition | What it does | For whom |
+|---|---|---|
+| **Standard** (default) | Steps 1 to 10 above: the most accurate path measured (fresh proof 2: 32 of 32) | Teams that want accurate, cited answers at the lowest cost ($0.038 a question) |
+| **Enterprise** | The same answers, plus a review after step 9: a doubtful sentence keeps its text and is marked "[flag N]" with its reason; nothing is ever deleted. Audit log, run trace with schema checks, governance, connectors and a local model join this edition as they are built | Companies that must review, audit and govern what the system said |
+
+Enterprise is meant to be exactly as accurate as standard, because it adds checks without removing answers.
+That is declared in [eval/EDITIONS-CHECK.md](eval/EDITIONS-CHECK.md) and not yet measured. Details:
+[docs/EDITIONS.md](docs/EDITIONS.md). (The earlier "full" configuration, whose checker deleted sentences, is
+retired; enterprise replaces it.)
 
 ## Deploying it in a company
 
@@ -97,13 +107,15 @@ Drive folder, or an export directory. Live connectors are not built.
 from ojrag.agents import Corpus, ask
 
 corpus = Corpus("/path/to/your/files")                     # read once
-result = ask(corpus, "What is our notice period with Thornbury?", config="slim")
+result = ask(corpus, "What is our notice period with Thornbury?")   # standard edition
+# ask(corpus, question, edition="enterprise") adds result["answer"]["review_flags"]
 print(result["answer"]["answer"])                          # the answer with [e1]-style citations
 print(result["evidence"])                                  # each cited item: file, page or cell, text
 print(result["totals"])                                    # calls, tokens, cost in USD
 ```
 
-**Command line** (works today): `ojrag ask --corpus <folder> --config slim "<question>"`, with `--json` for
+**Command line** (works today): `ojrag ask --corpus <folder> "<question>"` (add `--edition enterprise` for
+the review), with `--json` for
 the full trace, so any script or scheduler can call it.
 
 **HTTP API and chat screen:** not built yet. An application can call the Python library or the command line
@@ -132,12 +144,11 @@ export ANTHROPIC_API_KEY=your-key
 ```
 
 ```bash
-.venv/bin/ojrag ask --corpus corpus/sources --config slim "What is the price of the anchor bolt QH-0104?"
+.venv/bin/ojrag ask --corpus corpus/sources "What is the price of the anchor bolt QH-0104?"
 ```
 
 About $0.04 a question on `claude-opus-5-5`. Leave out `[model]` and the key to use only the free commands:
-`files` (what was read), `search`, `tables` and `sql` (read-only), and `ask --dry-run`. Without
-`--config slim`, `ask` still runs the full configuration.
+`files` (what was read), `search`, `tables` and `sql` (read-only), and `ask --dry-run`.
 
 Checked: install with `[model]` on Python 3.12.8 (macOS); the free commands from a clean clone on Python
 3.9.6; Linux and Windows not checked.
@@ -148,7 +159,7 @@ Checked: install with `[model]` on Python 3.12.8 (macOS); the free commands from
 python3 -m unittest discover -s tests
 ```
 
-22 free checks (no key, no network), among them: every test file is read; bad files never stop the rest;
+21 free checks (no key, no network), among them: every test file is read; bad files never stop the rest;
 SELECT is the only statement the store runs; merged headers are joined; "TBD" stays "not a number"; sums are
 exact; the scorer gives the answer key full marks.
 
@@ -164,6 +175,7 @@ Repeats the free search measurement in METRICS.md; results are identical on ever
 |---|---|
 | [METRICS.md](METRICS.md) | Every measured result, failures first |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The design in detail |
+| [docs/EDITIONS.md](docs/EDITIONS.md) | Standard and enterprise: what each does and who it is for |
 | [docs/INSTALL.md](docs/INSTALL.md) | Installing for a team or company |
 | [docs/DESIGN-CHOICES.md](docs/DESIGN-CHOICES.md) | Why each choice, in plain words |
 | [docs/ENTERPRISE-PLAN.md](docs/ENTERPRISE-PLAN.md) | Each layer of the OpenJetty enterprise standard: done, missing, next |

@@ -1,8 +1,8 @@
 """Answer-level run: the multi-agent system and the single-agent baseline answer the questions; code scores them.
 
 Run (paid, needs the model extra and a key):
-    python3 eval/answers.py run   --system multi    --split test --out runs/<date>-answers
-    python3 eval/answers.py run   --system slim     --split test --out runs/<date>-answers
+    python3 eval/answers.py run   --system standard   --split test --out runs/<date>-answers
+    python3 eval/answers.py run   --system enterprise --split test --out runs/<date>-answers
     python3 eval/answers.py run   --system baseline --split test --out runs/<date>-answers
     python3 eval/answers.py score --out runs/<date>-answers
 Free cost estimate (sends nothing):
@@ -153,6 +153,7 @@ def derived(x, pool):
     return False
 
 
+# The line the retired fix 2/3 code appended; only answers saved by those runs contain it (historical records).
 WITHDRAWN_LINE = re.compile(r"\s*\d+ statements? withdrawn: the cited files do not state (it|them)\.\s*$")
 
 
@@ -250,7 +251,7 @@ def cmd_run(args):
         if args.system == "baseline":
             res = ask_baseline(corpus, q["question"], model)
         else:
-            res = ask(corpus, q["question"], model, config="slim" if args.system == "slim" else "full")
+            res = ask(corpus, q["question"], model, edition=args.system)
         res["id"] = q["id"]
         with open(path, "a") as f:
             f.write(json.dumps(res, default=str) + "\n")
@@ -260,7 +261,8 @@ def cmd_run(args):
 
 def cmd_score(args):
     out = {}
-    for system in ("multi", "slim", "baseline"):
+    # "multi" and "slim" are the labels of runs made before the editions (historical records only).
+    for system in ("multi", "slim", "standard", "enterprise", "baseline"):
         path = os.path.join(args.out, f"{system}.jsonl")
         if not os.path.exists(path):
             continue
@@ -296,7 +298,7 @@ def cmd_score(args):
 
 # Output tokens per call are not knowable before a run (thinking is billed as output). These are planning
 # assumptions, stated in the estimate, not measurements.
-ASSUMED_OUTPUT = {"router": 1500, "table": 1500, "comparer": 4000, "answerer": 4000, "checker": 2000}
+ASSUMED_OUTPUT = {"router": 1500, "table": 1500, "answerer": 4000, "checker": 2000}
 
 
 def cmd_estimate(args):
@@ -306,19 +308,15 @@ def cmd_estimate(args):
     m = Model(args.model, dry_run=True)
     pin, pout = PRICES[args.model]
     report = {}
-    for system in ("multi", "slim", "baseline"):
+    for system in ("standard", "enterprise", "baseline"):
         corpus = BaselineCorpus(args.corpus) if system == "baseline" else Corpus(args.corpus)
         tin = tout = calls = 0
         for q in qs:
             if system == "baseline":
                 res = ask_baseline(corpus, q["question"], m, dry_run=True)
             else:
-                res = ask(corpus, q["question"], m, dry_run=True, config="slim" if system == "slim" else "full")
-            ledger = res["ledger"]
-            if system == "multi" and q["type"] == "compare":
-                # The comparer runs on compare questions; its input is both files whole.
-                ledger = ledger + [{"agent": "comparer", "input_tokens": 1500}]
-            for c in ledger:
+                res = ask(corpus, q["question"], m, dry_run=True, edition=system)
+            for c in res["ledger"]:
                 tin += c["input_tokens"]
                 tout += ASSUMED_OUTPUT[c["agent"]]
                 calls += 1
@@ -341,8 +339,8 @@ def main():
         s.add_argument("--questions", default=QUESTIONS)
         s.add_argument("--corpus", default=CORPUS)
         if name == "run":
-            s.add_argument("--system", required=True, choices=["multi", "slim", "baseline"],
-                           help="multi: full multi-agent pipeline; slim: no comparer and no checker; baseline: plain RAG")
+            s.add_argument("--system", required=True, choices=["standard", "enterprise", "baseline"],
+                           help="standard or enterprise edition (docs/EDITIONS.md); baseline: plain single-agent RAG")
             s.add_argument("--out", required=True)
             s.add_argument("--pause", type=float, default=1.0, help="seconds between questions (keeps load low)")
     s = sub.add_parser("score")

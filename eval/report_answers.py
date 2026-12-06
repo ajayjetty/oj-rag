@@ -6,8 +6,9 @@ import json
 import sys
 
 d = json.load(open(sys.argv[1]))
-systems = [s for s in ("multi", "slim", "baseline") if s in d]
-label = {"multi": "Multi-agent (full)", "slim": "Multi-agent (slim)", "baseline": "Baseline"}
+systems = [s for s in ("multi", "slim", "standard", "enterprise", "baseline") if s in d]
+label = {"multi": "Multi-agent (full, retired)", "slim": "Multi-agent (slim, now standard)", "standard": "Standard edition",
+         "enterprise": "Enterprise edition", "baseline": "Baseline"}
 
 
 def row(name, f):

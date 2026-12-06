@@ -78,7 +78,7 @@ multi-agent system, $0.024 for the single-agent baseline; 14.5 s and 6.7 s per q
 .venv/bin/python -m unittest discover -s tests
 ```
 
-Expect `Ran 22 tests ... OK`. Free, no key, no network. Checked on Python 3.9.6 and 3.12.8.
+Expect `Ran 21 tests ... OK`. Free, no key, no network. Checked on Python 3.9.6 and 3.12.8.
 
 ```bash
 .venv/bin/ojrag files --corpus corpus/sources
@@ -127,7 +127,7 @@ for what is in them.
 - A file that cannot be read never stops the others: `ojrag files` lists it as unreadable, with the reason.
 - There are no user accounts, no access control and no audit log. Anyone who can run the command can read
   every file in the folder through it. Put it behind your own access controls.
-- Every answer cites its sources, and a checker removes statements the cited files do not support, but read
+- Every answer cites its sources; the enterprise edition also flags sentences its review doubts. Read
   the cited source before acting on a figure.
 
 ## 9. Upgrade and remove

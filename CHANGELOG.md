@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 (2026-12-06)
+- Two editions (owner's decision): `--edition standard|enterprise` replaces `--config`; standard is the default. docs/EDITIONS.md.
+- Enterprise: the standard answer path plus a review that flags doubtful sentences with reasons ("[flag N]" and `review_flags`); nothing is ever deleted.
+- Retired: the full configuration, the comparer and every sentence-withdrawal path.
+- Evaluation runner: `--system standard|enterprise|baseline`.
+- 21 free tests. Enterprise accuracy check declared (eval/EDITIONS-CHECK.md), paid run pending.
+
 ## 0.6.1 (2026-12-06)
 - Fix 4 development check passed (full and slim 42 of 42, 0 invented, scorer v3); code frozen at freeze-fresh-2.
 - Fresh proof 2 (32 unseen questions, 12 new files): slim 32 of 32, full 31 of 32 (one right answer withdrawn by its checker; one number flagged by a scorer limit), baseline 28 of 32. Slim is the configuration kept, by the rule set before the run.

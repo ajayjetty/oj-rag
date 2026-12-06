@@ -1,5 +1,10 @@
 # OJ RAG architecture
 
+> **Current state (2026-12-06):** two editions share one answer path (router, search, table agent, answerer).
+> The comparer described below is retired, and the checker no longer deletes: in the enterprise edition it only
+> flags, with reasons ([docs/EDITIONS.md](docs/EDITIONS.md)). The sections below keep the original design and
+> its history; the README has the current numbered diagram and step table.
+
 Version 0.2 (2026-12-05). Ingestion, chunking and search are built and measured for retrieval; the agents are not built yet. Every measured figure will live in
 [METRICS.md](METRICS.md), produced by a run whose log is committed next to it.
 

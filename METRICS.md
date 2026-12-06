@@ -608,3 +608,18 @@ slim 32, full 31, baseline 28 correct). No refusals, no answer cut off. Tokens: 
 | single_doc | 6 of 6 | 6 of 6 | 6 of 6 |
 
 Wrong answers: Multi-agent (full): g28; Multi-agent (slim): none; Baseline: g12, g13, g14, g15.
+
+## Editions (2026-12-06)
+
+Owner's decision: two editions on the slim answer path. Standard (the default) is the path measured above
+(fresh proof 2: 32 of 32). Enterprise is the same path plus a review that flags doubtful sentences with reasons
+and never deletes. The full configuration is retired. The pass rule was declared first
+([eval/EDITIONS-CHECK.md](eval/EDITIONS-CHECK.md)).
+
+Free checks: 21 tests pass on Python 3.9.6 and 3.12.8 (standard makes no checker or comparer call; enterprise
+makes a checker call and no comparer call; a flagged sentence keeps its text and gets a marker; an unknown
+edition is refused). No comparer, config or withdrawal code path remains in `ojrag/` or the runnable parts of
+`eval/` (the scorer keeps reading the labels and the withdrawal line of runs saved before, as records).
+Re-scoring the saved fix 4 and fresh proof 2 runs gives the same figures as published. **Passed.**
+
+Paid check (enterprise on the 42 development questions): not run.

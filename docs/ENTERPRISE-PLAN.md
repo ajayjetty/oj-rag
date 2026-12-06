@@ -27,8 +27,8 @@ what is missing, and the order of work. It is updated as each item lands.
 | 7 | Tool registry | Agents and their calls are fixed in code | One registry of every callable tool with typed inputs and outputs | No |
 | 8 | Search vs retrieval | Search modes measured (keyword, vector, hybrid, rerank); evidence assembly inside the pipeline | Search and retrieval as separate, named components; neural embeddings not measured | Neural embeddings: paid or a model download |
 | 9 | Freshness | None: full rebuild every command | Content hash per piece; re-read and re-embed only changed pieces; full rebuild only on an embedding-model change; answers name the file version | No |
-| 10 | Orchestration | Full and slim configurations; development check in progress | Keep the configuration that wins on fresh-set-2; delete the other | Fresh run (approved) |
-| 11 | Guardrails | "Not on file"; every figure cited; code check notes, model checker withdraws (fix 3) | None once fix 3 is proven | No |
+| 10 | Orchestration | Two editions on one answer path (router, search, table agent, answerer); the full configuration is retired (docs/EDITIONS.md) | Enterprise edition accuracy check | Paid check, 42 questions |
+| 11 | Guardrails | "Not on file"; every figure cited; enterprise review flags doubtful sentences with reasons and never deletes | Measure the review's flags | Same paid check |
 | 12 | Governance and data mesh | None | Business-unit data domains with access rules; queries respect both domains' rules; audit log of every read and answer | No |
 | 13 | Cost | Cost per answer recorded; one model for every agent | Cheap or local model first, escalate when needed; prompt caching | Paid runs to measure |
 | 14 | Sovereign deployment | Needs the Anthropic API to answer | Runs inside the customer's network with an open model, same tests passing | Open model and runtime (download) |
