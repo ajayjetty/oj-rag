@@ -515,3 +515,44 @@ orchestrator. The paid development rerun has not run.
    run under the stricter name check and the SELECT-only authorizer (0 refused).
 
 Next: the paid development rerun, 42 questions, full and slim, about $4.65, after the owner's yes.
+
+## Fix 4 development check: PASSED (2026-12-06)
+
+Run `runs/answers-4/` by the orchestrator on the owner's yes: the 42 development questions, full and slim,
+`claude-opus-5-5`, scored with scorer v3 (and v2 for comparison, `scores-v2.json`). No refusals, no answer
+cut off. Real cost $4.82 (full $2.75, slim $2.07) against the $4.70 estimate. Tokens: full 158 calls, 472,815
+input, 43,132 output; slim 111 calls, 353,917 input, 32,490 output.
+
+**Pass mark from eval/FIX-4.md: full at least 41 of 42 under v3, 0 invented, "not on file" on all 10 absent
+questions. Full: 42 of 42, 0 invented, 10 of 10. Passed.** Slim (no mark): 42 of 42, 0 invented, 10 of 10,
+25% cheaper per question and 27% faster. The model checker withdrew 5 sentences in the full run and none of
+them changed a verdict.
+
+These 42 questions have been used to build every fix, so this is a regression check, not evidence of how the
+system does on new questions. That evidence is the next step: fresh-set-2.
+
+| Metric | Multi-agent (full) | Multi-agent (slim) |
+|---|---|---|
+| Correct, all questions | 42 of 42 | 42 of 42 |
+| Correct, answer on file | 32 of 32 | 32 of 32 |
+| Said not on file, answer absent | 10 of 10 | 10 of 10 |
+| Said not on file, answer present (any mention) | 3 of 32 | 3 of 32 |
+| of which: not on file instead of the answer (wrong) | 0 of 32 | 0 of 32 |
+| of which: right answer plus a not-on-file note on a side point | 3 of 32 | 3 of 32 |
+| Invented numbers | 0 | 0 |
+| Derived numbers | 1 | 2 |
+| Citation precision | 75% | 76% |
+| Citation recall | 99% | 99% |
+| Cost, all questions | $2.75 | $2.07 |
+| Cost per question | $0.0656 | $0.0492 |
+| Seconds per question | 13.45 | 9.88 |
+
+| Question type | Multi-agent (full) | Multi-agent (slim) |
+|---|---|---|
+| absent | 10 of 10 | 10 of 10 |
+| compare | 8 of 8 | 8 of 8 |
+| excel | 9 of 9 | 9 of 9 |
+| join | 7 of 7 | 7 of 7 |
+| single_doc | 8 of 8 | 8 of 8 |
+
+Wrong answers: Multi-agent (full): none; Multi-agent (slim): none.

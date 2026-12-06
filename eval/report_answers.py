@@ -33,7 +33,7 @@ row("Said not on file, answer present (any mention)", lambda v: v["not_on_file_w
 row("of which: not on file instead of the answer (wrong)", nof_instead)
 row("of which: right answer plus a not-on-file note on a side point", nof_extra)
 row("Invented numbers", lambda v: v["invented_numbers"])
-row("Derived numbers (scorer v2)", lambda v: v.get("derived_numbers", "n/a"))
+row("Derived numbers", lambda v: v.get("derived_numbers", "n/a"))
 row("Citation precision", lambda v: f"{round(v['citation_precision'] * 100)}%")
 row("Citation recall", lambda v: f"{round(v['citation_recall'] * 100)}%")
 row("Cost, all questions", lambda v: f"${v['cost_usd_total']:.2f}")
