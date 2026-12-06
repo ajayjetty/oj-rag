@@ -1,0 +1,18 @@
+{
+  "about": "Example domains file for the test corpus: three made-up business units. Kept and reviewed by the company.",
+  "unassigned": "hidden",
+  "domains": [
+    {"name": "purchasing", "owner": "Head of Purchasing",
+     "paths": ["supplier-portal/", "purchasing-share/", "scans/", "email/"], "readers": ["purchasing"]},
+    {"name": "finance", "owner": "Finance Director",
+     "paths": ["accounts/", "finance/", "erp/"], "readers": ["finance"]},
+    {"name": "legal", "owner": "Legal Desk",
+     "paths": ["legal/", "policies/"], "readers": ["legal", "purchasing"]}
+  ],
+  "users": {
+    "pat": ["purchasing"],
+    "fin": ["finance"],
+    "both": ["purchasing", "finance"],
+    "nobody": []
+  }
+}

@@ -665,3 +665,13 @@ Declared first in [eval/TRACE-AUDIT-CHECK.md](eval/TRACE-AUDIT-CHECK.md). No pai
    identical apart from markers in 42 of 42, and the flags drop from 17 to 3 (`runs/editions-1/flag-rule-replay.txt`).
    **Passed.**
 3. Re-scoring the saved fix 4, fresh proof 2 and editions runs gives the published figures. **Passed.**
+
+## Governance: free checks (2026-12-06)
+
+Declared first in [eval/GOVERNANCE-CHECK.md](eval/GOVERNANCE-CHECK.md). 32 free tests pass, including (with
+corpus/domains-example.json, three made-up units): a purchasing user never sees, searches or queries finance
+files and the finance table does not exist for them; a user in two groups sees both; unassigned files are
+hidden by default; a user with no groups gets "no files you may read" and no model call; the trace and audit
+record user, domains and hidden count without hidden file names; the standard edition refuses `--domains`;
+without a domains file the enterprise ledger and evidence are identical. **Passed.** No paid run: answers over
+permitted files do not change.

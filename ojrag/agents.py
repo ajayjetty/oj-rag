@@ -28,10 +28,12 @@ K_PER_FILE = 2                  # extra chunks from each file the router names
 class Corpus:
     """Everything read from one folder: prose units (strategy D), the search index, and the table store."""
 
-    def __init__(self, root, max_words=100, header="full"):
+    def __init__(self, root, max_words=100, header="full", docs=None, governance=None):
         t = time.perf_counter()
         self.root = root
-        self.docs = ingest(root)
+        self.docs = docs if docs is not None else ingest(root)
+        self.governance = governance  # set on a corpus restricted to one user (restricted_to)
+        self._settings = (max_words, header)
         self.units = chunk.contextual(self.docs, max_words, header)
         self.index = Index(self.units)
         self.tables = [t_ for d in self.docs for t_ in d.tables]
@@ -41,6 +43,14 @@ class Corpus:
         lock(self.con)  # fix 4: SELECT only, enforced by SQLite
         self.cards = {n: card(t_, n) for t_, n in zip(self.tables, self.table_names)}
         self.build_ms = (time.perf_counter() - t) * 1000
+
+    def restricted_to(self, policy, user):
+        """Governance: a corpus built only from the files `user` may read under `policy`. Search, the table
+        store, the catalogue and comparisons then cannot reach any other file."""
+        allowed = [d for d in self.docs if policy.can_read(user, d.file)]
+        info = {"user": user, "groups": sorted(policy.groups(user)), "domains": policy.readable_domains(user),
+                "files_visible": len(allowed), "files_hidden": len(self.docs) - len(allowed)}
+        return Corpus(self.root, *self._settings, docs=allowed, governance=info)
 
     def catalog(self):
         """What the router sees: one line per file, and one line per table."""
@@ -228,6 +238,14 @@ def ask(corpus, question, model=None, dry_run=False, edition="standard"):
     ledger = Ledger()
     t0 = time.perf_counter()
     tr = Trace(question, edition)
+    if corpus.governance is not None:
+        tr.step("governance", "governance.Policy", {"user": corpus.governance["user"]}, corpus.governance)
+        tr["governance"] = corpus.governance
+        if not corpus.docs:
+            why = "no files you may read"
+            tr.stop(why)
+            return {"question": question, "answer": {"_stopped": why}, "evidence": [], "trace": tr.data,
+                    "ledger": ledger.calls, "totals": ledger.totals(), "ms": round((time.perf_counter() - t0) * 1000, 1)}
 
     def call(name, component, system, user, schema, effort, input_):
         """One model call: run it, check its output against the schema, record the step. Returns the output

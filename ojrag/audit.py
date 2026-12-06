@@ -54,6 +54,8 @@ def entry_from(result, corpus_root, user=None):
         "flags": len(ans.get("review_flags", [])) if isinstance(ans, dict) else 0,
         "answered": answered,
         "stopped": result.get("trace", {}).get("stopped"),
+        "governance": {k: v for k, v in (result.get("trace", {}).get("governance") or {}).items()
+                       if k in ("groups", "domains", "files_visible", "files_hidden")} or None,
     }
 
 

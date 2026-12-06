@@ -6,7 +6,7 @@ Word policies, spreadsheets with merged headings and subtotal rows, CSV exports,
 and scans. It answers from text by searching it, and from tables by querying them, so a total over thousands
 of rows is exact.
 
-Open source (MIT) from OpenJetty. Version 0.8.0. Private repository until the owner says publish.
+Open source (MIT) from OpenJetty. Version 0.9.0. Private repository until the owner says publish.
 
 ## Results, failures first
 
@@ -30,8 +30,8 @@ What this does not prove yet: the question sets are small (32 to 42); most test 
 | Spreadsheets and CSVs become typed tables; questions about them become read-only SQL | Connectors to SharePoint, Google Drive, mailboxes or databases (copy or sync files into a folder today) |
 | Every answer cites file and page, sheet and cell, or section; "Not on file" when absent | An HTTP API and a chat screen |
 | Command line (`ojrag`) and a Python library | A local or open model (sovereign mode); Amazon Bedrock and Google Vertex clients |
-| Cost, tokens and time recorded for every answer; a run trace per answer with a schema check on every model output (`ojrag trace`) | User accounts, access rules per business unit |
-| Enterprise edition: a hash-chained audit log of every answer (`ojrag audit --verify`) | |
+| Cost, tokens and time recorded for every answer; a run trace per answer with a schema check on every model output (`ojrag trace`) | Logging people in (the calling application says who is asking) |
+| Enterprise edition: a hash-chained audit log of every answer (`ojrag audit --verify`); business-unit data domains with access rules (`--domains`) | |
 | Runs on your own machine or server; only the model call leaves it | A stored index (it is rebuilt in memory on each command) |
 
 The plan for the missing pieces, in order: [docs/ENTERPRISE-PLAN.md](docs/ENTERPRISE-PLAN.md).
@@ -79,7 +79,7 @@ Full design and reasons: [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/DESIGN-CHO
 | Edition | What it does | For whom |
 |---|---|---|
 | **Standard** (default) | Steps 1 to 10 above: the most accurate path measured (fresh proof 2: 32 of 32) | Teams that want accurate, cited answers at the lowest cost ($0.038 a question) |
-| **Enterprise** | The same answers, plus a review after step 9: a doubtful sentence keeps its text and is marked "[flag N]" with its reason; nothing is ever deleted. Plus a hash-chained audit log of every answer. Governance, connectors and a local model join this edition as they are built | Companies that must review, audit and govern what the system said |
+| **Enterprise** | The same answers, plus a review after step 9: a doubtful sentence keeps its text and is marked "[flag N]" with its reason; nothing is ever deleted. Plus a hash-chained audit log of every answer, and business-unit data domains: each question sees only the files the asking user may read. Connectors and a local model join this edition as they are built | Companies that must review, audit and govern what the system said |
 
 Enterprise adds checks without removing answers, so it should be exactly as accurate as standard. Measured
 on the 42 development questions: 42 of 42, the same as standard, with nothing deleted from any answer (run
@@ -161,7 +161,7 @@ Checked: install with `[model]` on Python 3.12.8 (macOS); the free commands from
 python3 -m unittest discover -s tests
 ```
 
-25 free checks (no key, no network), among them: every test file is read; bad files never stop the rest;
+32 free checks (no key, no network), among them: every test file is read; bad files never stop the rest;
 SELECT is the only statement the store runs; merged headers are joined; "TBD" stays "not a number"; sums are
 exact; the scorer gives the answer key full marks.
 
@@ -179,6 +179,7 @@ Repeats the free search measurement in METRICS.md; results are identical on ever
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The design in detail |
 | [docs/EDITIONS.md](docs/EDITIONS.md) | Standard and enterprise: what each does and who it is for |
 | [docs/TRACE.md](docs/TRACE.md) | How to read the run trace and the audit log |
+| [docs/GOVERNANCE.md](docs/GOVERNANCE.md) | Data domains, access rules, what is recorded, limits |
 | [docs/INSTALL.md](docs/INSTALL.md) | Installing for a team or company |
 | [docs/DESIGN-CHOICES.md](docs/DESIGN-CHOICES.md) | Why each choice, in plain words |
 | [docs/ENTERPRISE-PLAN.md](docs/ENTERPRISE-PLAN.md) | Each layer of the OpenJetty enterprise standard: done, missing, next |
@@ -187,8 +188,8 @@ Repeats the free search measurement in METRICS.md; results are identical on ever
 | [corpus/SOURCES.md](corpus/SOURCES.md) | Test files and their licences |
 | [CHANGELOG.md](CHANGELOG.md), [STATUS.md](STATUS.md) | Version history and where things stand |
 
-Not written yet (required by the OpenJetty enterprise standard): LAYERS, EVALUATION, COST, DEPLOY, SCALING and
-GOVERNANCE documents.
+Not written yet (required by the OpenJetty enterprise standard): LAYERS, EVALUATION, COST, DEPLOY and SCALING
+documents.
 
 ## Licence and contact
 

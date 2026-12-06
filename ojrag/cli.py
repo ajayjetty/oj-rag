@@ -14,6 +14,7 @@ import json
 import sys
 
 from . import audit, trace
+from .governance import Policy
 from .agents import SEARCH_MODE, Corpus, ask
 from .llm import DEFAULT_MODEL, Model
 
@@ -38,7 +39,14 @@ def main(argv=None):
             s.add_argument("--json", action="store_true", help="print the full result as JSON")
             s.add_argument("--trace-dir", default=trace.DEFAULT_DIR, help="where the run trace is saved")
             s.add_argument("--audit-log", default=audit.DEFAULT_PATH, help="enterprise audit log file")
-            s.add_argument("--user", default=None, help="name recorded in the audit log (default: the login name)")
+            s.add_argument("--user", default=None, help="who is asking: recorded in the audit log and used by "
+                                                          "--domains (default: the login name)")
+            s.add_argument("--domains", default=None, help="enterprise: a domains file; only files this user may "
+                                                             "read are used (docs/GOVERNANCE.md)")
+    dm = sub.add_parser("domains")
+    dm.add_argument("--corpus", required=True)
+    dm.add_argument("--domains", required=True)
+    dm.add_argument("--user", default=None, help="also show what this user may read")
     t = sub.add_parser("trace")
     t.add_argument("id", nargs="?")
     t.add_argument("--list", action="store_true")
@@ -72,7 +80,21 @@ def main(argv=None):
             print(f"No audit log at {a.audit_log}")
         return 0
 
+    if a.cmd == "ask" and a.domains and a.edition != "enterprise":
+        print("Data domains and access rules are part of the enterprise edition: add --edition enterprise.")
+        return 2
     c = Corpus(a.corpus)
+    if a.cmd == "domains":
+        pol = Policy.load(a.domains)
+        for f, dom, readers in pol.describe([d.file for d in c.docs]):
+            mark = ""
+            if a.user:
+                mark = "  [can read]" if pol.can_read(a.user, f) else "  [hidden]"
+            print(f"{f}: {dom or '(no domain)'}; readers: {', '.join(readers) or 'nobody'}{mark}")
+        return 0
+    if a.cmd == "ask" and a.domains:
+        import getpass
+        c = c.restricted_to(Policy.load(a.domains), a.user or getpass.getuser())
     if a.cmd == "files":
         for d in c.docs:
             unread = [b.loc for b in d.blocks if b.unreadable]

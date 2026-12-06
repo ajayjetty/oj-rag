@@ -29,7 +29,7 @@ what is missing, and the order of work. It is updated as each item lands.
 | 9 | Freshness | None: full rebuild every command | Content hash per piece; re-read and re-embed only changed pieces; full rebuild only on an embedding-model change; answers name the file version | No |
 | 10 | Orchestration | Two editions on one answer path (router, search, table agent, answerer); the full configuration is retired (docs/EDITIONS.md) | Enterprise edition accuracy check | Paid check, 42 questions |
 | 11 | Guardrails | "Not on file"; every figure cited; enterprise review flags doubtful sentences with reasons and never deletes | Measure the review's flags | Same paid check |
-| 12 | Governance and data mesh | Audit log built (enterprise): every answer, hash-chained (docs/TRACE.md) | Business-unit data domains with access rules; queries respect both domains' rules | No |
+| 12 | Governance and data mesh | Built (enterprise): business-unit data domains with access rules, enforced before search and SQL (docs/GOVERNANCE.md); hash-chained audit log (docs/TRACE.md) | Per-file permissions from source systems (SharePoint connector) | No |
 | 13 | Cost | Cost per answer recorded; one model for every agent | Cheap or local model first, escalate when needed; prompt caching | Paid runs to measure |
 | 14 | Sovereign deployment | Needs the Anthropic API to answer | Runs inside the customer's network with an open model, same tests passing | Open model and runtime (download) |
 | Trace | Run trace | Built (docs/TRACE.md): a trace file per answer, typed input and output per step, a schema check on every model output (a failure stops that step), `ojrag trace <id>` | None | No |

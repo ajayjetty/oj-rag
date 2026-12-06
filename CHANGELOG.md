@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 (2026-12-06)
+- Governance (enterprise): business-unit data domains with access rules in a domains file; each question is answered only from files the asking user may read (`--domains`, `--user`); `ojrag domains`; recorded in the trace and audit log without hidden file names. docs/GOVERNANCE.md.
+- 32 free tests.
+
 ## 0.8.0 (2026-12-06)
 - Enterprise edition check published: 42 of 42, 0 invented, nothing deleted; 17 flags (3 real, 14 code-check false alarms).
 - Run trace (both editions): a trace file per answer; each step with typed input and output, schema check, sources, tokens, cost and time; a failed schema check stops that step; `ojrag trace <id>` and `--list`. docs/TRACE.md.

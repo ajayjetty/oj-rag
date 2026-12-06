@@ -300,13 +300,88 @@ class TraceAndAudit(unittest.TestCase):
             rows = audit.read(log)
             self.assertEqual(rows[0]["files_cited"], ["accounts/register.csv"])
             self.assertEqual(rows[1]["prev_hash"], rows[0]["hash"])
-            lines = open(log).read().splitlines()
+            with open(log) as fh:
+                lines = fh.read().splitlines()
             with open(log, "w") as f:
                 f.write(lines[0].replace('"tester"', '"someone else"') + "\n" + lines[1] + "\n")
             self.assertFalse(audit.verify(log)[0])
             with open(log, "w") as f:
                 f.write(lines[1] + "\n")
             self.assertFalse(audit.verify(log)[0])
+
+
+class Governance(unittest.TestCase):
+    """Business-unit data domains and access rules (eval/GOVERNANCE-CHECK.md)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from ojrag.governance import Policy
+        cls.c = Corpus(CORPUS)
+        cls.policy = Policy.load(os.path.join(ROOT, "corpus", "domains-example.json"))
+
+    def test_purchasing_user_sees_only_purchasing_and_legal(self):
+        v = self.c.restricted_to(self.policy, "pat")
+        files = {d.file for d in v.docs}
+        self.assertTrue(files)
+        self.assertFalse({f for f in files if f.startswith(("accounts/", "finance/", "erp/"))})
+        self.assertIn("legal/msa-002.txt", files)  # legal's readers include purchasing
+        for u in v.index.search("total net sales France December", "hybrid+rerank", 10):
+            self.assertFalse(u.file.startswith(("finance/", "erp/", "accounts/")), u.file)
+        self.assertNotIn("finance/", v.catalog())
+        with self.assertRaises(Exception):  # the finance table does not exist for this user
+            v.run_sql('SELECT "Country" FROM "t2_daily_sales_2009_12_01_by_country"')
+        self.assertEqual(v.governance["files_hidden"], len(self.c.docs) - len(v.docs))
+
+    def test_user_in_two_groups_sees_both(self):
+        files = {d.file for d in self.c.restricted_to(self.policy, "both").docs}
+        self.assertTrue(any(f.startswith("finance/") for f in files))
+        self.assertTrue(any(f.startswith("supplier-portal/") for f in files))
+
+    def test_unassigned_hidden_unless_open(self):
+        from ojrag.governance import Policy
+        data = {"domains": [{"name": "fin", "paths": ["finance/"], "readers": ["finance"]}], "users": {"fin": ["finance"]}}
+        self.assertFalse(Policy(data).can_read("fin", "legal/msa-001.txt"))
+        self.assertTrue(Policy({**data, "unassigned": "everyone"}).can_read("fin", "legal/msa-001.txt"))
+        self.assertEqual(Policy(data).domain_of("finance/x.xlsx")["name"], "fin")
+
+    def test_no_groups_means_no_answer(self):
+        v = self.c.restricted_to(self.policy, "nobody")
+        res = ask(v, "What is the price of QH-0104?", Model(dry_run=True), dry_run=True, edition="enterprise")
+        self.assertEqual(res["answer"]["_stopped"], "no files you may read")
+        self.assertEqual(res["ledger"], [])
+
+    def test_trace_and_audit_record_governance_without_hidden_names(self):
+        from ojrag import audit
+        v = self.c.restricted_to(self.policy, "fin")
+        res = ask(v, "What were total net sales to France?", Model(dry_run=True), dry_run=True, edition="enterprise")
+        step = res["trace"]["steps"][0]
+        self.assertEqual(step["name"], "governance")
+        self.assertEqual(step["output"]["domains"], ["finance"])
+        text = json.dumps(res["trace"])
+        self.assertNotIn("supplier-portal/", text)
+        self.assertNotIn("msa-001", text)
+        e = audit.entry_from(res, CORPUS, "fin")
+        self.assertEqual(e["governance"]["domains"], ["finance"])
+        self.assertGreater(e["governance"]["files_hidden"], 0)
+
+    def test_standard_edition_refuses_domains(self):
+        import io
+        from contextlib import redirect_stdout
+        from ojrag import cli
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = cli.main(["ask", "--corpus", CORPUS, "--domains", os.path.join(ROOT, "corpus", "domains-example.json"),
+                             "--dry-run", "x"])
+        self.assertEqual(code, 2)
+        self.assertIn("enterprise edition", buf.getvalue())
+
+    def test_no_domains_file_changes_nothing(self):
+        q = "What is the price of QH-0104?"
+        a = ask(self.c, q, Model(dry_run=True), dry_run=True, edition="enterprise")
+        b = ask(Corpus(CORPUS), q, Model(dry_run=True), dry_run=True, edition="enterprise")
+        self.assertEqual([(c["agent"], c["input_tokens"]) for c in a["ledger"]], [(c["agent"], c["input_tokens"]) for c in b["ledger"]])
+        self.assertEqual([e["id"] + e["file"] for e in a["evidence"]], [e["id"] + e["file"] for e in b["evidence"]])
+        self.assertNotIn("governance", [s["name"] for s in a["trace"]["steps"]])
 
 
 if __name__ == "__main__":
