@@ -485,3 +485,13 @@ Two removed the answer itself (q12, q17). The rest removed side remarks and chan
 checker has value for citation accuracy, but its rule on "conclusions" is too strict.
 
 Proposed fix 4: [eval/FIX-4-PROPOSAL.md](eval/FIX-4-PROPOSAL.md). Not built.
+
+## Code review note on scorer v2 (2026-12-06)
+
+The whole-repository review ([docs/CODE-REVIEW-2026-12-06.md](docs/CODE-REVIEW-2026-12-06.md)) found that
+scorer v2 calls a number "derived" when it equals any sum, difference, product or quotient of any two numbers
+in the evidence, so a small invented number could be counted as derived. Every number v2 classed as derived in
+the fresh run (multi-agent 4, baseline 16) and the fix 3 development check (2 and 2) was read by hand: all
+are real arithmetic on stated values (line totals such as 2 x 7.95 = 15.90, differences such as $0.01 and
+190.00, a decrease of 8000) or counts such as "5 statements withdrawn". None is a made-up fact, so "0
+invented numbers" stands for these runs. The scorer will be tightened before any new set is scored.
