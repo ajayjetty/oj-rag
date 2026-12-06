@@ -29,10 +29,10 @@ what is missing, and the order of work. It is updated as each item lands.
 | 9 | Freshness | None: full rebuild every command | Content hash per piece; re-read and re-embed only changed pieces; full rebuild only on an embedding-model change; answers name the file version | No |
 | 10 | Orchestration | Two editions on one answer path (router, search, table agent, answerer); the full configuration is retired (docs/EDITIONS.md) | Enterprise edition accuracy check | Paid check, 42 questions |
 | 11 | Guardrails | "Not on file"; every figure cited; enterprise review flags doubtful sentences with reasons and never deletes | Measure the review's flags | Same paid check |
-| 12 | Governance and data mesh | None | Business-unit data domains with access rules; queries respect both domains' rules; audit log of every read and answer | No |
+| 12 | Governance and data mesh | Audit log built (enterprise): every answer, hash-chained (docs/TRACE.md) | Business-unit data domains with access rules; queries respect both domains' rules | No |
 | 13 | Cost | Cost per answer recorded; one model for every agent | Cheap or local model first, escalate when needed; prompt caching | Paid runs to measure |
 | 14 | Sovereign deployment | Needs the Anthropic API to answer | Runs inside the customer's network with an open model, same tests passing | Open model and runtime (download) |
-| Trace | Run trace | `ojrag ask --json` prints the plan, SQL, checks and ledger | Readable trace file per answer, typed inputs and outputs per step, schema check per step, `ojrag trace <id>` | No |
+| Trace | Run trace | Built (docs/TRACE.md): a trace file per answer, typed input and output per step, a schema check on every model output (a failure stops that step), `ojrag trace <id>` | None | No |
 
 Downloads and paid runs go to the owner first through the orchestrator, with name, source, size, licence and
 cost.

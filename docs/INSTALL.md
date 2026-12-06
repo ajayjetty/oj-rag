@@ -78,7 +78,7 @@ multi-agent system, $0.024 for the single-agent baseline; 14.5 s and 6.7 s per q
 .venv/bin/python -m unittest discover -s tests
 ```
 
-Expect `Ran 21 tests ... OK`. Free, no key, no network. Checked on Python 3.9.6 and 3.12.8.
+Expect `Ran 25 tests ... OK`. Free, no key, no network. Checked on Python 3.9.6 and 3.12.8.
 
 ```bash
 .venv/bin/ojrag files --corpus corpus/sources
@@ -116,6 +116,9 @@ for what is in them.
 ## 7. What leaves your machine
 
 - `files`, `search`, `tables`, `sql`, `--dry-run`: nothing.
+- Written to disk by `ask`, on your machine: a run trace per answer in `./.ojrag/traces/` (it holds the
+  question, the retrieved text and the model outputs) and, in the enterprise edition, the audit log
+  `./.ojrag/audit.jsonl`. Keep `.ojrag/` as private as the files themselves (docs/TRACE.md).
 - `ask`: the question, the file catalogue (file names and first lines), the table cards (column names and the
   distinct values of short text columns), the retrieved text and the query results go to the Anthropic API
   under your key. Read Anthropic's data terms for your account before sending confidential files.

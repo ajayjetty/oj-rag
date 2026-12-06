@@ -651,3 +651,17 @@ trade discount", which only e2 states (q29); a party name taken from an evidence
 (q30); and "only MSA-002 renews" stated without citing the other two contracts (q30). None of the 17 marks a
 wrong figure. Next change proposed: code figure-check notes go to the trace only, and the answer's "[flag N]"
 markers come from the model review alone, so a reader sees the 3 real points without the 14 false alarms.
+
+## Run trace and audit log: free checks (2026-12-06)
+
+Declared first in [eval/TRACE-AUDIT-CHECK.md](eval/TRACE-AUDIT-CHECK.md). No paid run: answers do not change.
+1. 25 free tests pass on Python 3.9.6 and 3.12.8, including: the schema validator rejects a missing field, a
+   wrong type, an extra field and a value outside its list; an invalid router plan stops the answer with a
+   failed step in the trace; a full run records router, search, table, run query, answerer, figure check and
+   review, each model step "passed" with its tokens; `ojrag trace` prints a saved trace; the audit log verifies
+   after two answers and fails after one line is edited or removed; enterprise flags come only from the model
+   review. **Passed.**
+2. The 42 saved enterprise answers (runs/editions-1) re-rendered with the new flag rule: the answer text is
+   identical apart from markers in 42 of 42, and the flags drop from 17 to 3 (`runs/editions-1/flag-rule-replay.txt`).
+   **Passed.**
+3. Re-scoring the saved fix 4, fresh proof 2 and editions runs gives the published figures. **Passed.**

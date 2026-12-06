@@ -298,7 +298,7 @@ def cmd_score(args):
 
 # Output tokens per call are not knowable before a run (thinking is billed as output). These are planning
 # assumptions, stated in the estimate, not measurements.
-ASSUMED_OUTPUT = {"router": 1500, "table": 1500, "answerer": 4000, "checker": 2000}
+ASSUMED_OUTPUT = {"router": 1500, "table": 1500, "answerer": 4000, "review": 2000}
 
 
 def cmd_estimate(args):

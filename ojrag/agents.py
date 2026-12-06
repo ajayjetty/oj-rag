@@ -17,6 +17,7 @@ from .ingest import ingest
 from .llm import Ledger, Model
 from .search import Index
 from .tables import card, identifiers, load, lock, schema, unknown_identifiers
+from .trace import Trace, schema_result, validate
 
 SEARCH_MODE = "hybrid+rerank"   # chosen on the tune split (METRICS.md)
 K = 5                           # chunks per sub-question
@@ -203,34 +204,60 @@ EDITIONS = ("standard", "enterprise")
 
 
 def review_flags(check):
-    """Enterprise review: {sentence index: [reasons]}. Both the code figure check and the model checker only
-    flag; neither ever removes a sentence."""
+    """Enterprise review: {sentence index: [reasons]} from the model review only. It flags and never removes.
+    The code figure check's notes stay in the trace (on the development questions all 14 of its flags were
+    false alarms: dates written another way, figures quoted from the question; eval/TRACE-AUDIT-CHECK.md)."""
     out = {}
-    for f in check["figure_failures"]:
-        out.setdefault(f["claim_index"], []).append(f"figure not found as written in the cited evidence: {f['figure']}")
     for x in check["model_unsupported"]:
         out.setdefault(x["claim_index"], []).append(x["reason"])
     return out
 
 
+def _usable(out):
+    return isinstance(out, dict) and not out.get("_refused") and not out.get("_cut_off")
+
+
 def ask(corpus, question, model=None, dry_run=False, edition="standard"):
     """edition "standard": router, retrievers, table agent, answerer (the most accurate path, measured).
     edition "enterprise": the same answer path, then a review that flags doubtful sentences with reasons and
-    never removes anything (docs/EDITIONS.md)."""
+    never removes anything (docs/EDITIONS.md). Every step is recorded in the run trace (docs/TRACE.md); a model
+    output that fails its schema check stops that step."""
     if edition not in EDITIONS:
         raise ValueError(f"edition must be one of {EDITIONS}")
     model = model or Model(dry_run=dry_run)
     ledger = Ledger()
     t0 = time.perf_counter()
-    trace = {"question": question, "edition": edition}
+    tr = Trace(question, edition)
+
+    def call(name, component, system, user, schema, effort, input_):
+        """One model call: run it, check its output against the schema, record the step. Returns the output
+        when it may be used, else None."""
+        out = model.call(name, system, user, schema, effort, ledger)
+        last = ledger.calls[-1] if ledger.calls else None
+        if out is None:  # dry run
+            tr.step(name, component, input_, None, model.name, effort, schema_result([], dry_run=True), call=last)
+            return None
+        if not _usable(out):
+            why = "the model declined" if out.get("_refused") else "the output was cut off at the token limit"
+            tr.step(name, component, input_, out, model.name, effort, f"failed: {why}", call=last)
+            return out
+        errors = validate(schema, out)
+        tr.step(name, component, input_, out, model.name, effort, schema_result(errors), call=last)
+        return out if not errors else {"_schema_failed": errors}
 
     # 1. Router
-    plan = model.call("router", ROUTER_SYS, f"Catalog:\n{corpus.catalog()}\n\nQuestion: {question}",
-                      ROUTER_SCHEMA, "low", ledger)
+    plan = call("router", "agents.ask / router", ROUTER_SYS, f"Catalog:\n{corpus.catalog()}\n\nQuestion: {question}",
+                ROUTER_SCHEMA, "low", {"question": question, "files": len(corpus.docs), "tables": len(corpus.tables)})
     if plan is None:  # dry run: plan as if one document sub-question and one table sub-question
         plan = {"sub_questions": [{"text": question, "target": "documents"}, {"text": question, "target": "tables"}],
                 "compare": [], "files": []}
-    trace["plan"] = plan
+    elif not _usable(plan) or plan.get("_schema_failed"):
+        why = ("router output failed its schema check: " + "; ".join(plan["_schema_failed"])
+               if plan.get("_schema_failed") else "router step did not finish")
+        tr.stop(why)
+        return {"question": question, "answer": {"_stopped": why}, "evidence": [], "trace": tr.data,
+                "ledger": ledger.calls, "totals": ledger.totals(), "ms": round((time.perf_counter() - t0) * 1000, 1)}
+    tr["plan"] = plan
 
     evidence, seen = [], set()
 
@@ -243,7 +270,9 @@ def ask(corpus, question, model=None, dry_run=False, edition="standard"):
         evidence.append({"id": f"e{len(evidence) + 1}", "file": u.file, "loc": a[1] if u.kind == "prose" else f"table card {a[4]}",
                          "text": u.read_text, "addrs": u.addrs})
 
-    # 2. Retrievers: one search per document sub-question, plus the best chunks of each named file.
+    # 2. Search: one search per document sub-question, plus the best chunks of each named file.
+    ts = time.perf_counter()
+    before = len(evidence)
     for sq in plan.get("sub_questions", []):
         if sq["target"] == "documents":
             for u in corpus.index.search(sq["text"], SEARCH_MODE, K):
@@ -254,18 +283,25 @@ def ask(corpus, question, model=None, dry_run=False, edition="standard"):
         if sub:
             for u in Index(sub).search(question, SEARCH_MODE, K_PER_FILE):
                 add_unit(u)
+    tr.step("search", "search.Index (" + SEARCH_MODE + ")",
+            {"document sub-questions": [sq["text"] for sq in plan.get("sub_questions", []) if sq["target"] == "documents"],
+             "named files": plan.get("files", []), "k": K, "k per named file": K_PER_FILE},
+            {"evidence items": len(evidence) - before},
+            sources=[f"{e['id']} {e['file']} {e['loc']}" for e in evidence[before:]], ms=(time.perf_counter() - ts) * 1000)
 
     # 3. Table agent: one SQL per table sub-question; one retry with the error.
-    trace["sql"] = []
+    tr["sql"] = []
     for sq in plan.get("sub_questions", []):
         if sq["target"] != "tables" or not corpus.cards:
             continue
         cards = "\n\n".join(corpus.cards.values())
         user = f"Tables:\n{cards}\n\nSub-question: {sq['text']}"
-        out = model.call("table", SQL_SYS, user, SQL_SCHEMA, "low", ledger)
-        if out is None or out.get("_refused") or out.get("_cut_off"):
-            continue
+        out = call("table", "agents.ask / table agent", SQL_SYS, user, SQL_SCHEMA, "low",
+                   {"sub_question": sq["text"], "tables": list(corpus.cards)})
         for attempt in (1, 2):
+            if not _usable(out) or out.get("_schema_failed"):
+                break
+            ts = time.perf_counter()
             try:
                 cols, rows = corpus.run_sql(out["sql"])
                 used = corpus.tables_in(out["sql"])
@@ -274,59 +310,78 @@ def ask(corpus, question, model=None, dry_run=False, edition="standard"):
                             "notes": [x["text"] for x in t.notes]} for n, t in used]
                 text = json.dumps({"sql": out["sql"], "tables": context, "columns": cols, "rows": rows}, default=str)
                 files = sorted({t.file for _, t in used}) or ["unknown table"]
-                evidence.append({"id": f"e{len(evidence) + 1}", "file": files[0],
+                eid = f"e{len(evidence) + 1}"
+                evidence.append({"id": eid, "file": files[0],
                                  "loc": f"query on {', '.join(n for n, _ in used) or out['table']}", "text": text,
                                  "addrs": [(t.file, f"query on {n}", 0, "", t.sheet) for n, t in used]})
-                trace["sql"].append({"sql": out["sql"], "rows": len(rows), "attempt": attempt})
+                tr["sql"].append({"sql": out["sql"], "rows": len(rows), "attempt": attempt})
+                tr.step("run query", "tables (SQLite, SELECT only)", {"sql": out["sql"]},
+                        {"columns": cols, "rows": len(rows)}, sources=[f"{eid} " + ", ".join(files)],
+                        ms=(time.perf_counter() - ts) * 1000)
                 break
             except sqlite3.Error as err:
-                trace["sql"].append({"sql": out["sql"], "error": str(err), "attempt": attempt})
+                tr["sql"].append({"sql": out["sql"], "error": str(err), "attempt": attempt})
+                tr.step("run query", "tables (SQLite, SELECT only)", {"sql": out["sql"]}, {"error": str(err)},
+                        ms=(time.perf_counter() - ts) * 1000)
                 if attempt == 2:
                     break
-                out = model.call("table", SQL_SYS, user + f"\n\nYour SQL failed: {err}\nSQL was: {out['sql']}",
-                                 SQL_SCHEMA, "low", ledger)
-                if out is None or out.get("_refused") or out.get("_cut_off"):
-                    break
+                out = call("table", "agents.ask / table agent (retry)", SQL_SYS,
+                           user + f"\n\nYour SQL failed: {err}\nSQL was: {out['sql']}", SQL_SCHEMA, "low",
+                           {"sub_question": sq["text"], "previous_error": str(err)})
 
     # 4. Comparison: when the router names two files to compare, both go into the evidence whole.
     files = plan.get("compare", [])
     if len(files) == 2:
+        before = len(evidence)
         for f in files:
             for b in corpus.file_blocks(f):
                 evidence.append({"id": f"e{len(evidence) + 1}", "file": f, "loc": b.loc, "text": b.text,
                                  "addrs": [chunk._addr(b)]})
+        tr.step("load both versions", "agents.ask", {"files": files}, {"evidence items": len(evidence) - before},
+                sources=[f"{e['id']} {e['file']} {e['loc']}" for e in evidence[before:]])
 
     # 5. Answerer
     user = f"Question: {question}\n\nEvidence:\n{_evidence_text(evidence)}"
-    raw = model.call("answerer", ANSWER_SYS, user, ANSWER_SCHEMA, "medium", ledger)
+    raw = call("answerer", "agents.ask / answerer", ANSWER_SYS, user, ANSWER_SCHEMA, "medium",
+               {"question": question, "evidence ids": [e["id"] for e in evidence]})
     ans = raw
 
     # 6. Checks: the code figure check runs in both editions and only notes (trace). The enterprise edition adds
-    #    the model review; together they flag sentences in the answer, never remove them.
+    #    the model review, which flags sentences in the answer and never removes them.
     check = {"figure_failures": [], "model_unsupported": []}
-    if raw and not raw.get("_refused") and not raw.get("_cut_off"):
-        ans = {"claims": raw["sentences"]}
+    if _usable(raw) and raw.get("_schema_failed"):
+        why = "answerer output failed its schema check: " + "; ".join(raw["_schema_failed"])
+        tr.stop(why)
+        ans = {"_stopped": why}
+    elif _usable(raw):
+        sents = raw["sentences"]
         by_id = {e["id"]: e for e in evidence}
-        for i, c in enumerate(ans["claims"]):
+        for i, c in enumerate(sents):
             cited = " ".join(by_id[x]["text"] for x in c["evidence_ids"] if x in by_id)
             for fig in c["figures"]:
                 if not figure_in(fig, cited):
                     check["figure_failures"].append({"claim_index": i, "figure": fig})
-        if edition == "enterprise" and ans["claims"]:
-            claims = "\n".join(f"{i}. {c['text']} (cites {', '.join(c['evidence_ids'])})" for i, c in enumerate(ans["claims"]))
-            v = model.call("checker", CHECK_SYS, f"Claims:\n{claims}\n\nEvidence:\n{_evidence_text(evidence)}",
-                           CHECK_SCHEMA, "low", ledger)
-            if v and not v.get("_refused") and not v.get("_cut_off"):
+        tr.step("figure check", "agents.figure_in (code)", {"sentences": len(sents)},
+                {"figures not found as written (notes only)": check["figure_failures"]})
+        if edition == "enterprise" and sents:
+            claims = "\n".join(f"{i}. {c['text']} (cites {', '.join(c['evidence_ids'])})" for i, c in enumerate(sents))
+            v = call("review", "agents.ask / review (flags only)", CHECK_SYS,
+                     f"Claims:\n{claims}\n\nEvidence:\n{_evidence_text(evidence)}", CHECK_SCHEMA, "low",
+                     {"sentences": len(sents)})
+            if _usable(v) and not v.get("_schema_failed"):
                 check["model_unsupported"] = [x for x in v["verdicts"] if not x["supported"]]
+            else:
+                check["review_stopped"] = "the review did not finish or failed its schema check; the answer is not flagged"
         ans = finish_answer(raw, review_flags(check) if edition == "enterprise" else None)
-    elif dry_run and edition == "enterprise":
-        # Dry run: count the checker prompt too, at the size the answer's evidence implies.
-        model.call("checker", CHECK_SYS, f"Claims:\n(about 400 characters)\n\nEvidence:\n{_evidence_text(evidence)}",
-                   CHECK_SCHEMA, "low", ledger)
+    elif raw is None and dry_run and edition == "enterprise":
+        call("review", "agents.ask / review (flags only)", CHECK_SYS,
+             f"Claims:\n(about 400 characters)\n\nEvidence:\n{_evidence_text(evidence)}", CHECK_SCHEMA, "low",
+             {"sentences": "unknown in a dry run"})
 
-    trace["check"] = check
-    return {"question": question, "answer": ans, "evidence": [{k: v for k, v in e.items() if k != "addrs"} | {"addrs": [list(a) for a in e["addrs"]]} for e in evidence],
-            "trace": trace, "ledger": ledger.calls, "totals": ledger.totals(),
+    tr["check"] = check
+    return {"question": question, "answer": ans,
+            "evidence": [{k: v for k, v in e.items() if k != "addrs"} | {"addrs": [list(a) for a in e["addrs"]]} for e in evidence],
+            "trace": tr.data, "ledger": ledger.calls, "totals": ledger.totals(),
             "ms": round((time.perf_counter() - t0) * 1000, 1)}
 
 

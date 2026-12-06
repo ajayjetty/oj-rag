@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 (2026-12-06)
+- Enterprise edition check published: 42 of 42, 0 invented, nothing deleted; 17 flags (3 real, 14 code-check false alarms).
+- Run trace (both editions): a trace file per answer; each step with typed input and output, schema check, sources, tokens, cost and time; a failed schema check stops that step; `ojrag trace <id>` and `--list`. docs/TRACE.md.
+- Audit log (enterprise): one hash-chained line per answer; `ojrag audit` and `ojrag audit --verify`.
+- Enterprise flags now come from the model review only; code figure-check notes go to the trace.
+- 25 free tests.
+
 ## 0.7.0 (2026-12-06)
 - Two editions (owner's decision): `--edition standard|enterprise` replaces `--config`; standard is the default. docs/EDITIONS.md.
 - Enterprise: the standard answer path plus a review that flags doubtful sentences with reasons ("[flag N]" and `review_flags`); nothing is ever deleted.

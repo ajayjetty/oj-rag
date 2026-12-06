@@ -4,19 +4,22 @@
   ojrag search --corpus DIR "question" top chunks and table cards with their addresses (free)
   ojrag tables --corpus DIR            table names, columns and cards (free)
   ojrag sql    --corpus DIR "SELECT"   run a read-only query on the table store (free)
-  ojrag ask    --corpus DIR "question" the full multi-agent answer (needs the model extra and a key)
+  ojrag ask    --corpus DIR "question" an answer with sources (needs the model extra and a key)
   ojrag ask    --corpus DIR "question" --dry-run   prompts and estimated tokens, nothing sent
+  ojrag trace  ID | --list             a saved run trace, in plain words
+  ojrag audit  [--verify]              the enterprise audit log, and a check of its hash chain
 """
 import argparse
 import json
 import sys
 
+from . import audit, trace
 from .agents import SEARCH_MODE, Corpus, ask
 from .llm import DEFAULT_MODEL, Model
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="ojrag", description="Multi-agent retrieval over messy company files.")
+    p = argparse.ArgumentParser(prog="ojrag", description="Cited answers from a company's own files.")
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("files", "search", "tables", "sql", "ask"):
         s = sub.add_parser(name)
@@ -31,11 +34,45 @@ def main(argv=None):
             s.add_argument("--dry-run", action="store_true")
             s.add_argument("--edition", default="standard", choices=["standard", "enterprise"],
                            help="standard: the most accurate answer path; enterprise: the same answers plus a "
-                                "review that flags doubtful sentences (docs/EDITIONS.md)")
-            s.add_argument("--json", action="store_true", help="print the full trace as JSON")
+                                "review that flags doubtful sentences, and an audit log (docs/EDITIONS.md)")
+            s.add_argument("--json", action="store_true", help="print the full result as JSON")
+            s.add_argument("--trace-dir", default=trace.DEFAULT_DIR, help="where the run trace is saved")
+            s.add_argument("--audit-log", default=audit.DEFAULT_PATH, help="enterprise audit log file")
+            s.add_argument("--user", default=None, help="name recorded in the audit log (default: the login name)")
+    t = sub.add_parser("trace")
+    t.add_argument("id", nargs="?")
+    t.add_argument("--list", action="store_true")
+    t.add_argument("--trace-dir", default=trace.DEFAULT_DIR)
+    au = sub.add_parser("audit")
+    au.add_argument("--verify", action="store_true")
+    au.add_argument("--audit-log", default=audit.DEFAULT_PATH)
     a = p.parse_args(argv)
-    c = Corpus(a.corpus)
 
+    if a.cmd == "trace":
+        if a.list or not a.id:
+            ids = trace.list_ids(a.trace_dir)
+            print("\n".join(ids) if ids else f"No traces in {a.trace_dir}")
+        else:
+            print(trace.render(trace.load(a.id, a.trace_dir)))
+        return 0
+    if a.cmd == "audit":
+        rows = audit.read(a.audit_log)
+        if a.verify:
+            if not rows:
+                print(f"No audit log at {a.audit_log}")
+                return 0
+            ok, info = audit.verify(a.audit_log)
+            print(f"Audit log intact: {info} lines" if ok else f"Audit log BROKEN: {info}")
+            return 0 if ok else 1
+        for r in rows:
+            state = "answered" if r["answered"] else f"not answered ({r.get('stopped')})"
+            print(f"{r['time_utc']}  {r['user']}  {r['edition']}  {state}  ${r['cost_usd']:.4f}  flags {r['flags']}"
+                  f"  trace {r['trace_id']}\n    {r['question']}\n    cited: {', '.join(r['files_cited']) or 'none'}")
+        if not rows:
+            print(f"No audit log at {a.audit_log}")
+        return 0
+
+    c = Corpus(a.corpus)
     if a.cmd == "files":
         for d in c.docs:
             unread = [b.loc for b in d.blocks if b.unreadable]
@@ -56,20 +93,26 @@ def main(argv=None):
         print(f"({len(rows)} rows)")
     elif a.cmd == "ask":
         res = ask(c, a.text, Model(a.model, dry_run=a.dry_run), dry_run=a.dry_run, edition=a.edition)
+        path = trace.save(res["trace"], a.trace_dir)
+        if a.edition == "enterprise" and not a.dry_run:
+            audit.append(audit.entry_from(res, a.corpus, a.user), a.audit_log)
         if a.json:
             print(json.dumps(res, indent=1, default=str))
-            return
+            return 0
         if a.dry_run:
             print("Dry run: nothing was sent.")
             for call in res["ledger"]:
                 print(f"  {call['agent']}: about {call['input_tokens']} input tokens")
             print(f"Evidence items gathered: {len(res['evidence'])}")
-            return
+            print(f"Trace: {res['trace']['id']} ({path})")
+            return 0
         ans = res["answer"] or {}
         if ans.get("_refused"):
             print("The model declined this request.")
         elif ans.get("_cut_off"):
             print("The answer was cut off at the token limit.")
+        elif ans.get("_stopped"):
+            print(f"Not answered: {ans['_stopped']}")
         else:
             print(ans["answer"])
             if ans.get("review_flags"):
@@ -81,9 +124,11 @@ def main(argv=None):
             for e in res["evidence"]:
                 if e["id"] in cited:
                     print(f"  [{e['id']}] {e['file']}, {e['loc']}")
-        t = res["totals"]
-        print(f"\n{t['calls']} model calls, {t['input_tokens']} in / {t['output_tokens']} out tokens, "
-              f"${t['cost_usd']:.4f}, {res['ms'] / 1000:.1f} s")
+        tot = res["totals"]
+        print(f"\n{tot['calls']} model calls, {tot['input_tokens']} in / {tot['output_tokens']} out tokens, "
+              f"${tot['cost_usd']:.4f}, {res['ms'] / 1000:.1f} s")
+        print(f"Trace: {res['trace']['id']}  (ojrag trace {res['trace']['id']})")
+    return 0
 
 
 if __name__ == "__main__":

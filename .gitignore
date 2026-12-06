@@ -6,3 +6,4 @@ runs/tmp/
 .venv*/
 build/
 *.egg-info/
+.ojrag/

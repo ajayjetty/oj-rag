@@ -64,15 +64,14 @@ class Free(unittest.TestCase):
         check = {"figure_failures": [{"claim_index": 0, "figure": "14,590.00 USD"}],
                  "model_unsupported": [{"claim_index": 1, "supported": False, "reason": "not stated"}]}
         flags = review_flags(check)
-        self.assertEqual(sorted(flags), [0, 1])
+        self.assertEqual(sorted(flags), [1])  # code figure-check notes stay in the trace, not in the answer
         raw = {"sentences": [{"text": "Paid 14,590.00 USD [e1].", "figures": ["14,590.00 USD"], "evidence_ids": ["e1"]},
                              {"text": "It was paid late [e1].", "figures": [], "evidence_ids": ["e1"]},
                              {"text": "Three invoices [e1].", "figures": [], "evidence_ids": ["e1"]}],
                "not_on_file": []}
         a = finish_answer(raw, flags)
-        self.assertEqual(a["answer"], "Paid 14,590.00 USD [e1]. [flag 1] It was paid late [e1]. [flag 2] Three invoices [e1].")
-        self.assertEqual([f["reasons"] for f in a["review_flags"]],
-                         [["figure not found as written in the cited evidence: 14,590.00 USD"], ["not stated"]])
+        self.assertEqual(a["answer"], "Paid 14,590.00 USD [e1]. It was paid late [e1]. [flag 1] Three invoices [e1].")
+        self.assertEqual([f["reasons"] for f in a["review_flags"]], [["not stated"]])
         plain = finish_answer(raw)
         self.assertEqual(plain["review_flags"], [])
         self.assertEqual(len(plain["claims"]), 3)
@@ -81,9 +80,9 @@ class Free(unittest.TestCase):
         for q in ("What changed in Brindlewick's price for the hex bolt M6 x 30 between October and November?",
                   "What is the price of QH-0104?"):
             std = {c["agent"] for c in ask(self.c, q, Model(dry_run=True), dry_run=True)["ledger"]}
-            self.assertFalse(std & {"comparer", "checker"}, std)
+            self.assertFalse(std & {"comparer", "checker", "review"}, std)
             ent = {c["agent"] for c in ask(self.c, q, Model(dry_run=True), dry_run=True, edition="enterprise")["ledger"]}
-            self.assertIn("checker", ent)
+            self.assertIn("review", ent)
             self.assertNotIn("comparer", ent)
         with self.assertRaises(ValueError):
             ask(self.c, "x", Model(dry_run=True), dry_run=True, edition="full")
@@ -218,6 +217,96 @@ class Fix4(unittest.TestCase):
                 s = answers.score_one(q, res, v3=True)
                 self.assertTrue(s["correct"], q["id"])
                 self.assertEqual(s["invented"], [], q["id"])
+
+
+class TraceAndAudit(unittest.TestCase):
+    """Run trace with schema checks, and the enterprise audit log (eval/TRACE-AUDIT-CHECK.md)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.c = Corpus(CORPUS)
+        cls.reg = next(n for n, t in zip(cls.c.table_names, cls.c.tables) if t.file == "accounts/register.csv")
+
+    def fake(self, outputs):
+        """A model that returns the given output per agent and records a ledger line, sending nothing."""
+        class Fake(Model):
+            def __init__(self):
+                super().__init__(dry_run=True)
+
+            def call(self, agent, system, user, schema, effort, ledger, max_tokens=16000):
+                ledger.add(agent=agent, model=self.name, input_tokens=100, output_tokens=10, cost_usd=0.0005,
+                           ms=1.0, estimated=False)
+                return outputs[agent]
+        return Fake()
+
+    def good_outputs(self):
+        return {
+            "router": {"sub_questions": [{"text": "Owed by Made-up Builders", "target": "tables"}],
+                       "compare": [], "files": []},  # the query result is then evidence e1
+            "table": {"sql": f'SELECT SUM("Owed (USD)") AS "total", COUNT(*) AS "n" FROM "{self.reg}" '
+                             f"WHERE \"Customer\" = 'Made-up Builders Ltd'", "table": self.reg},
+            "answerer": {"sentences": [{"text": "Owed: 1,730.00 [e1].", "figures": ["1,730.00"], "evidence_ids": ["e1"]}],
+                         "not_on_file": []},
+            "review": {"verdicts": [{"claim_index": 0, "supported": True, "reason": ""}]},
+        }
+
+    def test_validator(self):
+        from ojrag.agents import ROUTER_SCHEMA
+        from ojrag.trace import validate
+        good = {"sub_questions": [{"text": "x", "target": "tables"}], "compare": [], "files": []}
+        self.assertEqual(validate(ROUTER_SCHEMA, good), [])
+        self.assertTrue(validate(ROUTER_SCHEMA, {"sub_questions": [], "compare": []}))            # missing field
+        self.assertTrue(validate(ROUTER_SCHEMA, {**good, "files": "a.pdf"}))                       # wrong type
+        self.assertTrue(validate(ROUTER_SCHEMA, {**good, "extra": 1}))                              # extra field
+        self.assertTrue(validate(ROUTER_SCHEMA, {**good, "sub_questions": [{"text": "x", "target": "web"}]}))  # enum
+
+    def test_failed_schema_stops_the_answer(self):
+        out = self.good_outputs()
+        out["router"] = {"sub_questions": "everything", "compare": [], "files": []}
+        res = ask(self.c, "How much is owed?", self.fake(out))
+        self.assertIn("router output failed its schema check", res["answer"]["_stopped"])
+        self.assertTrue(res["trace"]["steps"][0]["schema_check"].startswith("failed"))
+        self.assertEqual([s["name"] for s in res["trace"]["steps"]], ["router"])
+
+    def test_trace_steps_saved_and_rendered(self):
+        import io
+        from contextlib import redirect_stdout
+        from ojrag import cli, trace
+        res = ask(self.c, "How much is owed by Made-up Builders?", self.fake(self.good_outputs()), edition="enterprise")
+        names = [s["name"] for s in res["trace"]["steps"]]
+        self.assertEqual(names, ["router", "search", "table", "run query", "answerer", "figure check", "review"])
+        for st in res["trace"]["steps"]:
+            if st["model"] != "none":
+                self.assertEqual(st["schema_check"], "passed", st["name"])
+                self.assertEqual((st["tokens_in"], st["tokens_out"]), (100, 10))
+        self.assertIn("1730.0", json.dumps(res["evidence"]))
+        with tempfile.TemporaryDirectory() as d:
+            trace.save(res["trace"], d)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                cli.main(["trace", res["trace"]["id"], "--trace-dir", d])
+            text = buf.getvalue()
+            self.assertIn("Step 4: run query", text)
+            self.assertIn("schema: passed", text)
+
+    def test_audit_chain(self):
+        from ojrag import audit
+        res = ask(self.c, "How much is owed by Made-up Builders?", self.fake(self.good_outputs()), edition="enterprise")
+        with tempfile.TemporaryDirectory() as d:
+            log = os.path.join(d, "audit.jsonl")
+            audit.append(audit.entry_from(res, CORPUS, "tester"), log)
+            audit.append(audit.entry_from(res, CORPUS, "tester"), log)
+            self.assertEqual(audit.verify(log), (True, 2))
+            rows = audit.read(log)
+            self.assertEqual(rows[0]["files_cited"], ["accounts/register.csv"])
+            self.assertEqual(rows[1]["prev_hash"], rows[0]["hash"])
+            lines = open(log).read().splitlines()
+            with open(log, "w") as f:
+                f.write(lines[0].replace('"tester"', '"someone else"') + "\n" + lines[1] + "\n")
+            self.assertFalse(audit.verify(log)[0])
+            with open(log, "w") as f:
+                f.write(lines[1] + "\n")
+            self.assertFalse(audit.verify(log)[0])
 
 
 if __name__ == "__main__":
