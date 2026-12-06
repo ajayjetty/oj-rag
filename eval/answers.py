@@ -2,6 +2,7 @@
 
 Run (paid, needs the model extra and a key):
     python3 eval/answers.py run   --system multi    --split test --out runs/<date>-answers
+    python3 eval/answers.py run   --system slim     --split test --out runs/<date>-answers
     python3 eval/answers.py run   --system baseline --split test --out runs/<date>-answers
     python3 eval/answers.py score --out runs/<date>-answers
 Free cost estimate (sends nothing):
@@ -211,11 +212,14 @@ def cmd_run(args):
     if os.path.exists(path):
         done = {json.loads(l)["id"] for l in open(path) if l.strip()}
     model = Model(args.model)
-    corpus = Corpus(args.corpus) if args.system == "multi" else BaselineCorpus(args.corpus)
+    corpus = BaselineCorpus(args.corpus) if args.system == "baseline" else Corpus(args.corpus)
     for q in load_questions(args.split, args.ids, path=args.questions):
         if q["id"] in done:
             continue
-        res = ask(corpus, q["question"], model) if args.system == "multi" else ask_baseline(corpus, q["question"], model)
+        if args.system == "baseline":
+            res = ask_baseline(corpus, q["question"], model)
+        else:
+            res = ask(corpus, q["question"], model, config="slim" if args.system == "slim" else "full")
         res["id"] = q["id"]
         with open(path, "a") as f:
             f.write(json.dumps(res, default=str) + "\n")
@@ -225,7 +229,7 @@ def cmd_run(args):
 
 def cmd_score(args):
     out = {}
-    for system in ("multi", "baseline"):
+    for system in ("multi", "slim", "baseline"):
         path = os.path.join(args.out, f"{system}.jsonl")
         if not os.path.exists(path):
             continue
@@ -271,11 +275,14 @@ def cmd_estimate(args):
     m = Model(args.model, dry_run=True)
     pin, pout = PRICES[args.model]
     report = {}
-    for system in ("multi", "baseline"):
-        corpus = Corpus(args.corpus) if system == "multi" else BaselineCorpus(args.corpus)
+    for system in ("multi", "slim", "baseline"):
+        corpus = BaselineCorpus(args.corpus) if system == "baseline" else Corpus(args.corpus)
         tin = tout = calls = 0
         for q in qs:
-            res = ask(corpus, q["question"], m, dry_run=True) if system == "multi" else ask_baseline(corpus, q["question"], m, dry_run=True)
+            if system == "baseline":
+                res = ask_baseline(corpus, q["question"], m, dry_run=True)
+            else:
+                res = ask(corpus, q["question"], m, dry_run=True, config="slim" if system == "slim" else "full")
             ledger = res["ledger"]
             if system == "multi" and q["type"] == "compare":
                 # The comparer runs on compare questions; its input is both files whole.
@@ -303,7 +310,8 @@ def main():
         s.add_argument("--questions", default=QUESTIONS)
         s.add_argument("--corpus", default=CORPUS)
         if name == "run":
-            s.add_argument("--system", required=True, choices=["multi", "baseline"])
+            s.add_argument("--system", required=True, choices=["multi", "slim", "baseline"],
+                           help="multi: full multi-agent pipeline; slim: no comparer and no checker; baseline: plain RAG")
             s.add_argument("--out", required=True)
             s.add_argument("--pause", type=float, default=1.0, help="seconds between questions (keeps load low)")
     s = sub.add_parser("score")

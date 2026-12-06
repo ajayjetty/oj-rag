@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 (2026-12-06)
+- Fix 3 (eval/FIX-3.md, declared first, owner approved): the code figure check only notes, never deletes; only the model checker withdraws a sentence.
+- New slim configuration (router, retrievers, table agent, answerer; no comparer, no checker): `ojrag ask --config slim`, `eval/answers.py run --system slim`.
+- 13 free tests. Development-set paid check pending.
+
 ## 0.4.1 (2026-12-05)
 - Fresh run published as the headline in METRICS.md: multi-agent 24 of 33, baseline 30 of 33, 0 invented numbers each. The fresh proof failed.
 - Diagnosis: all 9 multi-agent misses were correct answers withdrawn by the code figure check that fix 2 allowed to delete sentences (eval/fresh_diagnosis.py).

@@ -417,3 +417,15 @@ The baseline's 3 misses (f12, f13, f14) are all counts and sums over the 1,361 r
 - The extra agents cost 2.0 times as much per question and take about twice as long.
 
 Proposed fix 3 and its test plan: [eval/FIX-3-PROPOSAL.md](eval/FIX-3-PROPOSAL.md). Not built, not run.
+
+## Fix 3 free checks (2026-12-06)
+
+Declared first in [eval/FIX-3.md](eval/FIX-3.md), approved by the owner.
+1. 13 free tests pass on Python 3.9.6 and 3.12.8, including: a code figure-check failure leaves the sentence
+   in the answer; a model "not supported" verdict removes it; the slim configuration makes no comparer or
+   checker call. **Passed.**
+2. The saved fresh-run checker decisions replayed through the fix 3 logic (a check of the code, not a score;
+   `runs/fresh-1/fix3-replay.txt`): sentences withdrawn go from 30 to 4, and 0 are withdrawn by the code
+   check (26 before). **Passed.**
+
+Next, before any fresh run: the paid check on the 42 development questions, full and slim.

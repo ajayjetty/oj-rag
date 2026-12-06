@@ -8,7 +8,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "eval"))
 
-from ojrag.agents import Corpus, ask, figure_in, finish_answer  # noqa: E402
+from ojrag.agents import Corpus, ask, figure_in, finish_answer, withdrawals  # noqa: E402
 from ojrag.llm import Model  # noqa: E402
 import answers  # noqa: E402
 
@@ -66,6 +66,27 @@ class Free(unittest.TestCase):
         self.assertNotIn("0.01", a["answer"])
         self.assertTrue(a["answer"].endswith("1 statement withdrawn: the cited files do not state it."))
         self.assertEqual(a["withdrawn"], ["That is $0.01 more [e1]."])
+
+    def test_code_check_only_notes(self):
+        """Fix 3: a code figure-check failure never removes a sentence; a model "not supported" verdict does."""
+        check = {"figure_failures": [{"claim_index": 0, "figure": "14,590.00 USD"}],
+                 "model_unsupported": [{"claim_index": 1, "supported": False, "reason": "not stated"}]}
+        self.assertEqual(withdrawals(check), {1})
+        raw = {"sentences": [{"text": "Paid 14,590.00 USD [e1].", "figures": ["14,590.00 USD"], "evidence_ids": ["e1"]},
+                             {"text": "It was paid late [e1].", "figures": [], "evidence_ids": ["e1"]}],
+               "not_on_file": []}
+        a = finish_answer(raw, withdrawals(check))
+        self.assertIn("14,590.00 USD", a["answer"])
+        self.assertNotIn("paid late", a["answer"])
+
+    def test_slim_has_no_comparer_or_checker(self):
+        for q in ("What changed in Brindlewick's price for the hex bolt M6 x 30 between October and November?",
+                  "What is the price of QH-0104?"):
+            res = ask(self.c, q, Model(dry_run=True), dry_run=True, config="slim")
+            agents = {c["agent"] for c in res["ledger"]}
+            self.assertFalse(agents & {"comparer", "checker"}, agents)
+            full = ask(self.c, q, Model(dry_run=True), dry_run=True, config="full")
+            self.assertIn("checker", {c["agent"] for c in full["ledger"]})
 
     def test_dry_run_sends_nothing(self):
         res = ask(self.c, "What is the price of QH-0104?", Model(dry_run=True), dry_run=True)

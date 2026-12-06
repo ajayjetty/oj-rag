@@ -1,0 +1,1 @@
+fresh-run answers replayed through fix 3 checker logic (code check, not a score): sentences withdrawn before 30, after 4; withdrawn by the code check after fix 3: 0 (before: 26)

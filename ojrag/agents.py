@@ -204,11 +204,25 @@ def figure_in(fig, text):
 
 
 # ------------------------------------------------------------------ pipeline
-def ask(corpus, question, model=None, dry_run=False, use_model_checker=True):
+CONFIGS = ("full", "slim")
+
+
+def withdrawals(check):
+    """Fix 3: which sentences leave the answer. Only the model checker's "not supported" verdicts count; the
+    code figure check's failures stay in the trace as notes (it cannot tell "14,590.00 USD" from 14,590.00,
+    or a date written another way, so it must not delete)."""
+    return {x["claim_index"] for x in check["model_unsupported"]}
+
+
+def ask(corpus, question, model=None, dry_run=False, config="full"):
+    """config "full": router, retrievers, table agent, comparer, answerer, checker.
+    config "slim": router, retrievers, table agent, answerer (no comparer, no checker)."""
+    if config not in CONFIGS:
+        raise ValueError(f"config must be one of {CONFIGS}")
     model = model or Model(dry_run=dry_run)
     ledger = Ledger()
     t0 = time.perf_counter()
-    trace = {"question": question}
+    trace = {"question": question, "config": config}
 
     # 1. Router
     plan = model.call("router", ROUTER_SYS, f"Catalog:\n{corpus.catalog()}\n\nQuestion: {question}",
@@ -271,7 +285,7 @@ def ask(corpus, question, model=None, dry_run=False, use_model_checker=True):
     # 4. Comparer: both files whole, as evidence.
     comparison = None
     files = plan.get("compare", [])
-    if len(files) == 2:
+    if config == "full" and len(files) == 2:
         comp_ev = []
         for f in files:
             for b in corpus.file_blocks(f):
@@ -291,7 +305,7 @@ def ask(corpus, question, model=None, dry_run=False, use_model_checker=True):
     raw = model.call("answerer", ANSWER_SYS, user, ANSWER_SCHEMA, "medium", ledger)
     ans = raw
 
-    # 6. Checker: code check on every marked figure, then the model check on each sentence.
+    # 6. Checker (full only): code check on every marked figure (notes), then the model check on each sentence.
     check = {"figure_failures": [], "model_unsupported": []}
     if raw and not raw.get("_refused") and not raw.get("_cut_off"):
         ans = {"claims": raw["sentences"]}
@@ -301,15 +315,14 @@ def ask(corpus, question, model=None, dry_run=False, use_model_checker=True):
             for fig in c["figures"]:
                 if not figure_in(fig, cited):
                     check["figure_failures"].append({"claim_index": i, "figure": fig})
-        if use_model_checker and ans["claims"]:
+        if config == "full" and ans["claims"]:
             claims = "\n".join(f"{i}. {c['text']} (cites {', '.join(c['evidence_ids'])})" for i, c in enumerate(ans["claims"]))
             v = model.call("checker", CHECK_SYS, f"Claims:\n{claims}\n\nEvidence:\n{_evidence_text(evidence)}",
                            CHECK_SCHEMA, "low", ledger)
             if v and not v.get("_refused") and not v.get("_cut_off"):
                 check["model_unsupported"] = [x for x in v["verdicts"] if not x["supported"]]
-        bad = {f["claim_index"] for f in check["figure_failures"]} | {x["claim_index"] for x in check["model_unsupported"]}
-        ans = finish_answer(raw, bad)
-    elif dry_run:
+        ans = finish_answer(raw, withdrawals(check))
+    elif dry_run and config == "full":
         # Dry run: count the checker prompt too, at the size the answer's evidence implies.
         model.call("checker", CHECK_SYS, f"Claims:\n(about 400 characters)\n\nEvidence:\n{_evidence_text(evidence)}",
                    CHECK_SCHEMA, "low", ledger)

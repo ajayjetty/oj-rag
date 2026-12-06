@@ -131,10 +131,14 @@ says TBD)", not a number.
 | **Table agent** | sub-question, table schemas | SQL, rows, cell addresses | small or mid |
 | **Comparer** | two versions of one document (picked by the router) | added, removed, changed items, each with both addresses | mid |
 | **Answerer** | question, all evidence with ids | answer text where every figure is followed by `[e3]`; a list of parts it could not answer | mid or large |
-| **Checker** | answer, evidence | two steps: code checks that every figure the answerer marked appears in the evidence it cites (as written or as the same number); then a model call judges each claim supported or not. Failed claims are withdrawn and the answer says "Not on file" for them | small |
+| **Checker** | answer, evidence | two steps: code checks that every figure the answerer marked appears in the evidence it cites, and keeps any miss as a note in the trace only (fix 3: it cannot tell "14,590.00 USD" from 14,590.00 or a date written another way, so it never deletes); then a model call judges each sentence supported or not, and only those it judges unsupported are withdrawn | small |
 
 The comparer works on typed rows for tables (a set difference on the key column, then value changes) and
 on aligned sections for prose (clause 3 against clause 3), so "what changed" is computed, not recalled.
+
+**Two configurations** (fix 3): *full* runs every agent above; *slim* runs the router, retrievers, table
+agent and answerer, with no comparer and no checker. Both are measured; the one that does better on unseen
+questions is kept and the other removed.
 
 The **plain single-agent baseline** is one call: fixed-size chunks, top 5 by vector, "answer from this
 context". Everything above is compared against it on the same questions.

@@ -90,8 +90,8 @@ Runs a read-only query. Writes are refused.
 ```
 
 Runs the router, retrievers, table agent, comparer, answerer and checker, then prints the answer, its
-sources, the token count, the cost and the time. Add `--dry-run` to see each agent's prompt size with
-nothing sent, or `--json` for the full trace. The default model is `claude-opus-5-5`; set another with
+sources, the token count, the cost and the time. Add `--config slim` to skip the comparer and checker,
+`--dry-run` to see each agent's prompt size with nothing sent, or `--json` for the full trace. The default model is `claude-opus-5-5`; set another with
 `--model` or `OJRAG_MODEL`.
 
 ## Check it yourself
@@ -100,9 +100,10 @@ nothing sent, or `--json` for the full trace. The default model is `claude-opus-
 python3 -m unittest discover -s tests
 ```
 
-Eleven free checks: every file read, scans flagged, merged headers joined, "TBD" kept as not a number, an
+Thirteen free checks: every file read, scans flagged, merged headers joined, "TBD" kept as not a number, an
 exact sum, the store is read-only, unknown column names refused, the figure check, a withdrawn statement is
-left out of the answer, a dry run sends nothing, and the scorer gives the key's own answers full marks.
+left out of the answer, a code figure-check miss never removes a sentence, the slim configuration calls no
+comparer or checker, a dry run sends nothing, and the scorer gives the key's own answers full marks.
 
 ```bash
 python3 eval/retrieval.py runs/my-run
