@@ -622,4 +622,32 @@ edition is refused). No comparer, config or withdrawal code path remains in `ojr
 `eval/` (the scorer keeps reading the labels and the withdrawal line of runs saved before, as records).
 Re-scoring the saved fix 4 and fresh proof 2 runs gives the same figures as published. **Passed.**
 
-Paid check (enterprise on the 42 development questions): not run.
+Paid check (enterprise on the 42 development questions): run `runs/editions-1/`, below.
+
+### Enterprise edition check: PASSED (2026-12-06)
+
+Run by the orchestrator on the owner's yes: the 42 development questions, enterprise edition,
+`claude-opus-5-5`, scorer v3. No refusals, no answer cut off. Real cost $2.61 ($0.0622 per question, 12.4 s);
+152 calls, 448,822 input tokens, 40,840 output.
+
+| Pass rule (eval/EDITIONS-CHECK.md) | Result |
+|---|---|
+| At least 41 of 42 correct | **42 of 42** |
+| 0 invented numbers | **0** (2 derived: arithmetic shown in the answer) |
+| "Not on file" on all 10 absent questions | **10 of 10** |
+| Nothing deleted from any answer | **0 sentences missing**: every sentence the answerer wrote is in the answer shown (checked by code on all 42 records) |
+| Flag count, each with a reason | 17 flags in 15 answers, all with reasons (below) |
+
+So the enterprise edition matched the standard edition's 42 of 42 on these questions, at $0.0622 against
+$0.0492 per question. These questions were used to build the fixes; the editions have not been measured on a
+fresh set.
+
+**What the 17 flags were.** 14 come from the code figure check and are false alarms: a date written another way
+than in the data ("1 December 2009" against 2009-12-01: q13, q15, q38), a figure or code taken from the
+question rather than the evidence ($280,000 in q08; BW-1005, BW-3002, BW-5003, MSA-004, PV-703, QH-0101), a
+unit attached ("8.9 USD", "net 60 days"), a correct difference ($0.01 in q24), and "6" counted twice in q27.
+The other 3 come from the model review, and all three are real citation points: a sentence cited e4 for "net of
+trade discount", which only e2 states (q29); a party name taken from an evidence header, not the cited line
+(q30); and "only MSA-002 renews" stated without citing the other two contracts (q30). None of the 17 marks a
+wrong figure. Next change proposed: code figure-check notes go to the trace only, and the answer's "[flag N]"
+markers come from the model review alone, so a reader sees the 3 real points without the 14 false alarms.

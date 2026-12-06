@@ -15,7 +15,7 @@ anything from an answer. Owner's decision, 2026-12-06.
 | Business-unit data domains and access rules | No | Planned for this edition |
 | Connectors, local or open model | No | Planned for this edition |
 | Model calls per question | 3 or 4 | One more (the review) |
-| Measured cost per question | $0.038 (fresh proof 2, slim answer path) | About $0.014 more (the review's measured cost); not yet measured as an edition |
+| Measured cost per question | $0.038 (fresh proof 2); $0.049 on the development questions | $0.062 on the development questions (run editions-1) |
 
 ## Why two editions
 
@@ -43,8 +43,9 @@ The flag text above is an illustration of the format, not a recorded answer.
 | Claim | Status |
 |---|---|
 | Standard is the most accurate path measured | Fresh proof 2: 32 of 32, 0 invented numbers (METRICS.md) |
-| Enterprise is as accurate as standard | Declared in eval/EDITIONS-CHECK.md before the change; paid check on the 42 development questions not run yet |
-| Enterprise never deletes a sentence | Free test passes; the paid check also verifies it on every saved answer |
+| Enterprise is as accurate as standard | Development questions (42): enterprise 42 of 42, 0 invented, 10 of 10 absent, the same as standard (run editions-1, $2.61). Not yet measured on a fresh set |
+| Enterprise never deletes a sentence | Free test passes; on all 42 saved answers, every sentence the answerer wrote is in the answer shown |
+| Its flags are useful | 17 flags in 15 answers. 3 from the model review, all real citation points (a sentence citing the wrong evidence item, a name taken from a header, a claim about three contracts citing one); 14 from the code figure check, all false alarms (dates written differently, figures quoted from the question, units). Proposed next: show only the model review's flags in the answer, keep code notes in the trace |
 
 ## Choosing
 
