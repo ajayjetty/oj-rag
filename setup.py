@@ -11,6 +11,7 @@ setup(
     python_requires=">=3.9",
     packages=["ojrag"],
     install_requires=["pypdf>=3.0", "openpyxl>=3.0", "python-docx>=0.8"],
-    extras_require={"model": ["anthropic"]},
+    extras_require={"model": ["anthropic"], "postgres": ["psycopg[binary]"], "mysql": ["PyMySQL"],
+                    "sqlserver": ["pyodbc"]},
     entry_points={"console_scripts": ["ojrag=ojrag.cli:main"]},
 )

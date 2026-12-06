@@ -25,6 +25,7 @@ def main(argv=None):
     for name in ("files", "search", "tables", "sql", "ask"):
         s = sub.add_parser(name)
         s.add_argument("--corpus", required=True, help="folder of files (PDF, DOCX, XLSX, CSV, EML, TXT)")
+        s.add_argument("--sources", default=None, help="sources file: databases to read as well (docs/CONNECTORS.md)")
         if name in ("search", "sql", "ask"):
             s.add_argument("text")
         if name == "search":
@@ -83,7 +84,11 @@ def main(argv=None):
     if a.cmd == "ask" and a.domains and a.edition != "enterprise":
         print("Data domains and access rules are part of the enterprise edition: add --edition enterprise.")
         return 2
-    c = Corpus(a.corpus)
+    sources = None
+    if getattr(a, "sources", None):
+        with open(a.sources, encoding="utf-8") as f:
+            sources = json.load(f)
+    c = Corpus(a.corpus, sources=sources)
     if a.cmd == "domains":
         pol = Policy.load(a.domains)
         for f, dom, readers in pol.describe([d.file for d in c.docs]):

@@ -384,5 +384,117 @@ class Governance(unittest.TestCase):
         self.assertNotIn("governance", [s["name"] for s in a["trace"]["steps"]])
 
 
+class DatabaseConnector(unittest.TestCase):
+    """Read-only database connector (eval/DB-CONNECTOR-CHECK.md)."""
+
+    def make_db(self, d):
+        import sqlite3
+        path = os.path.join(d, "erp.db")
+        con = sqlite3.connect(path)
+        con.execute("CREATE TABLE invoices (id INTEGER PRIMARY KEY, customer TEXT, amount REAL, paid_on TEXT)")
+        con.executemany("INSERT INTO invoices VALUES (?, ?, ?, ?)",
+                        [(1, "Made-up Builders Ltd", 1250.0, None), (2, "Made-up Builders Ltd", 480.0, None),
+                         (3, "Fernhill Made-up Cafe", 92.5, "2026-11-10")])
+        con.execute("CREATE TABLE notes (body TEXT)")
+        con.execute("INSERT INTO notes VALUES ('Amounts are in USD.')")
+        con.commit()
+        con.close()
+        return path
+
+    def test_sqlite_tables_typed_and_cited(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as empty:
+            os.environ["OJRAG_TEST_DSN"] = self.make_db(d)
+            src = {"databases": [{"name": "erp", "dialect": "sqlite", "dsn_env": "OJRAG_TEST_DSN",
+                                  "tables": ["invoices", "notes"]}]}
+            c = Corpus(empty, sources=src)
+            self.assertEqual(sorted(x.file for x in c.docs), ["db:erp/invoices", "db:erp/notes"])
+            inv = next(t for t in c.tables if t.sheet == "invoices")
+            self.assertEqual(inv.rows[0]["amount"]["value"], 1250.0)
+            self.assertEqual(inv.rows[0]["amount"]["cell"], "invoices[id=1].amount")
+            self.assertFalse(inv.rows[0]["paid_on"]["stated"])
+            name = next(n for n, t in zip(c.table_names, c.tables) if t.sheet == "invoices")
+            _, rows = c.run_sql(f'SELECT SUM("amount") FROM "{name}" WHERE "paid_on" IS NULL')
+            self.assertEqual(rows[0][0], 1730.0)
+            note = next(t for t in c.tables if t.sheet == "notes")
+            self.assertEqual(note.rows[0]["body"]["cell"], "notes[row 1].body")
+
+    def test_sqlite_connection_is_read_only(self):
+        from ojrag.connectors.database import connect
+        with tempfile.TemporaryDirectory() as d:
+            con = connect("sqlite", self.make_db(d))
+            with self.assertRaises(Exception):
+                con.execute("DELETE FROM invoices")
+            con.close()
+
+    def recorded(self, dialect):
+        """A stand-in DB-API connection that records every statement and answers the catalogue queries."""
+        sent = []
+
+        class Cur:
+            def __init__(self):
+                self.result = []
+
+            def execute(self, sql, args=None):
+                sent.append(sql)
+                if "information_schema.columns" in sql:
+                    self.result = [("id", "integer"), ("amount", "numeric")]
+                elif "PRIMARY KEY" in sql:
+                    self.result = [("id",)]
+                elif sql.startswith("SELECT"):
+                    self.result = [(7, 99.5)]
+
+            def fetchall(self):
+                return self.result
+
+        class Con:
+            def cursor(self):
+                return Cur()
+
+        return Con(), sent
+
+    def test_statements_sent_are_read_only(self):
+        from ojrag.connectors.database import read_database
+        for dialect, session in (("postgres", "SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY"),
+                                 ("mysql", "SET SESSION TRANSACTION READ ONLY"), ("sqlserver", None)):
+            con, sent = self.recorded(dialect)
+            docs = read_database("erp", dialect, con, ["invoices"])
+            self.assertEqual(docs[0].tables[0].rows[0]["amount"]["cell"], "invoices[id=7].amount")
+            expected_first = [session] if session else []
+            self.assertEqual(sent[:len(expected_first)], expected_first, dialect)
+            rest = sent[len(expected_first):]
+            self.assertEqual(len(rest), 3, (dialect, rest))
+            self.assertTrue(all(x.startswith("SELECT") for x in rest), (dialect, rest))
+            self.assertIn("FROM information_schema.columns", rest[0])
+            quoted = {"postgres": '"invoices"', "mysql": "`invoices`", "sqlserver": "[invoices]"}[dialect]
+            self.assertTrue(rest[2].endswith("FROM " + quoted), rest[2])
+
+    def test_clear_errors(self):
+        from ojrag.connectors.database import connect, from_config
+        with self.assertRaises(ValueError):
+            connect("oracle", "x")
+        os.environ.pop("OJRAG_MISSING_DSN", None)
+        with self.assertRaises(SystemExit) as e:
+            from_config({"name": "x", "dialect": "postgres", "dsn_env": "OJRAG_MISSING_DSN", "tables": ["t"]})
+        self.assertIn("OJRAG_MISSING_DSN", str(e.exception))
+        try:
+            import psycopg  # noqa: F401
+        except ImportError:
+            with self.assertRaises(SystemExit) as e:
+                connect("postgres", "postgresql://localhost/x")
+            self.assertIn("psycopg", str(e.exception))
+
+    def test_governance_covers_database_tables(self):
+        from ojrag.governance import Policy
+        with tempfile.TemporaryDirectory() as d:
+            os.environ["OJRAG_TEST_DSN"] = self.make_db(d)
+            src = {"databases": [{"name": "erp", "dialect": "sqlite", "dsn_env": "OJRAG_TEST_DSN", "tables": ["invoices"]}]}
+            c = Corpus(CORPUS, sources=src)
+            pol = Policy({"domains": [{"name": "finance", "paths": ["db:erp/", "accounts/"], "readers": ["finance"]},
+                                      {"name": "legal", "paths": ["legal/"], "readers": ["legal"]}],
+                          "users": {"fin": ["finance"], "law": ["legal"]}})
+            self.assertIn("db:erp/invoices", {x.file for x in c.restricted_to(pol, "fin").docs})
+            self.assertNotIn("db:erp/invoices", {x.file for x in c.restricted_to(pol, "law").docs})
+
+
 if __name__ == "__main__":
     unittest.main()

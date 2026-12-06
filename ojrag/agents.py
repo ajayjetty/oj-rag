@@ -28,10 +28,14 @@ K_PER_FILE = 2                  # extra chunks from each file the router names
 class Corpus:
     """Everything read from one folder: prose units (strategy D), the search index, and the table store."""
 
-    def __init__(self, root, max_words=100, header="full", docs=None, governance=None):
+    def __init__(self, root, max_words=100, header="full", docs=None, governance=None, sources=None):
         t = time.perf_counter()
         self.root = root
         self.docs = docs if docs is not None else ingest(root)
+        if sources:  # connectors (docs/CONNECTORS.md): databases become typed tables named db:<name>/<table>
+            from .connectors.database import from_config
+            for entry in sources.get("databases", []):
+                self.docs.extend(from_config(entry))
         self.governance = governance  # set on a corpus restricted to one user (restricted_to)
         self._settings = (max_words, header)
         self.units = chunk.contextual(self.docs, max_words, header)
