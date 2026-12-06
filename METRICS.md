@@ -429,3 +429,59 @@ Declared first in [eval/FIX-3.md](eval/FIX-3.md), approved by the owner.
    check (26 before). **Passed.**
 
 Next, before any fresh run: the paid check on the 42 development questions, full and slim.
+
+## Fix 3 development check: FAILED its pass mark (2026-12-06)
+
+Run `runs/answers-3/` by the orchestrator: the 42 development questions, full and slim, `claude-opus-5-5`,
+scorer v2. No refusals, no answer cut off. Real cost $4.65 (full $2.72, slim $1.93). Tokens: full 156 calls,
+446,697 input, 46,567 output; slim 109 calls, 332,951 input, 30,008 output.
+
+**Full got 40 of 42. The pass mark declared in eval/FIX-3.md before the run was 41 of 42, so the check
+failed.** The mark is not changed after the fact. Per FIX-3 rule 5: no freeze and no fresh run until the
+cause is fixed and the development check is rerun. Slim also got 40 of 42 (it had no pass mark), at 29% less
+cost per question and 35% less time.
+
+| Metric | Multi-agent (full) | Multi-agent (slim) |
+|---|---|---|
+| Correct, all questions | 40 of 42 | 40 of 42 |
+| Correct, answer on file | 30 of 32 | 30 of 32 |
+| Said not on file, answer absent | 10 of 10 | 10 of 10 |
+| Said not on file, answer present (any mention) | 2 of 32 | 5 of 32 |
+| of which: not on file instead of the answer (wrong) | 1 of 32 | 1 of 32 |
+| of which: right answer plus a not-on-file note on a side point | 1 of 32 | 4 of 32 |
+| Invented numbers | 0 | 0 |
+| Derived numbers (scorer v2) | 2 | 2 |
+| Citation precision | 74% | 74% |
+| Citation recall | 96% | 98% |
+| Cost, all questions | $2.72 | $1.93 |
+| Cost per question | $0.0647 | $0.0460 |
+| Seconds per question | 13.81 | 9.04 |
+
+| Question type | Multi-agent (full) | Multi-agent (slim) |
+|---|---|---|
+| absent | 10 of 10 | 10 of 10 |
+| compare | 8 of 8 | 6 of 8 |
+| excel | 8 of 9 | 9 of 9 |
+| join | 6 of 7 | 7 of 7 |
+| single_doc | 8 of 8 | 8 of 8 |
+
+Wrong answers: Multi-agent (full): q12, q17; Multi-agent (slim): q26, q27.
+
+## Development check diagnosis
+
+The scorer is not at fault: in all four misses the key fact is missing from the answer shown.
+
+| Question | Config | What happened | Cause |
+|---|---|---|---|
+| q12 France net sales | Full | The answer "1024.29 GBP (Value (GBP) / Net)" was withdrawn by the model checker: "it does not say that Net means sales plus returns" | The sheet does say so ("Net = Sales + Returns", a note row in the table), but that note is on the table card, not in the query result the checker saw. The checker lacked the context, and judged a restatement of the question's own words as an added fact |
+| q17 lowest BW-1005 price | Full | "The lowest figure on file is $0.07 (list)" was withdrawn: "the comparison is a conclusion the evidence does not state" | The checker treats a comparison worked out from stated figures as unsupported. The question asks for exactly that comparison |
+| q26 items dropped | Slim | "The files cannot confirm which items were dropped": it saw 6 of 11 October rows and 3 of 8 November rows | Slim has no comparer, and the comparer step is also what loads both files whole. Slim saw only the chunks search returned. It did not guess; it said the lists were incomplete |
+| q27 policy changes | Slim | Compared only the approval table; listed other sections as "only one version on file" | Same: retrieval returned v1 sections for some headings and v2 for others |
+
+What the model checker does, read sentence by sentence across the development check and the fresh run (15
+withdrawals): some are real catches, for example a wrong cell cited (q41: the name is in Quote!B7, not A7),
+a claim about two files when the evidence covers one (q23), a remark attributed to the wrong sender (f27).
+Two removed the answer itself (q12, q17). The rest removed side remarks and changed no verdict. So the
+checker has value for citation accuracy, but its rule on "conclusions" is too strict.
+
+Proposed fix 4: [eval/FIX-4-PROPOSAL.md](eval/FIX-4-PROPOSAL.md). Not built.
