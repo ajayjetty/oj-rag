@@ -736,5 +736,63 @@ class Tools(unittest.TestCase):
         self.assertEqual({s["schema_check"] for s in steps}, {"passed (input and output)"})
 
 
+class FreshnessAndStore(unittest.TestCase):
+    """Content-hash freshness and the stored index (eval/FRESHNESS-INDEX-CHECK.md)."""
+
+    def test_only_changes_are_reread(self):
+        import shutil
+        from ojrag.store import Store
+        with tempfile.TemporaryDirectory() as d:
+            corpus = os.path.join(d, "corpus")
+            shutil.copytree(CORPUS, corpus)
+            ix = os.path.join(d, "index")
+            c1 = Corpus(corpus, store=Store(corpus, ix))
+            self.assertEqual(c1.store_stats, {"parsed": 20, "loaded": 0, "removed": 0})
+            self.assertEqual(c1.index.reused, 0)
+            pieces = c1.index.computed
+            c2 = Corpus(corpus, store=Store(corpus, ix))
+            self.assertEqual(c2.store_stats, {"parsed": 0, "loaded": 20, "removed": 0})
+            self.assertEqual((c2.index.computed, c2.index.reused), (0, pieces))
+            mail = os.path.join(corpus, "email", "2026-11-12-quorrin-price-correction.eml")
+            with open(mail, "a") as f:
+                f.write("\nP.S. The hose clamp QH-0202 now ships in 3 days.\n")
+            c3 = Corpus(corpus, store=Store(corpus, ix))
+            self.assertEqual(c3.store_stats, {"parsed": 1, "loaded": 19, "removed": 0})
+            changed = [u for u in c3.units if u.file == "email/2026-11-12-quorrin-price-correction.eml"]
+            self.assertTrue(0 < c3.index.computed <= len(changed))
+            old_sha = next(x for x in c2.docs if x.file == "legal/msa-003.txt").sha256
+            os.remove(os.path.join(corpus, "legal", "msa-003.txt"))
+            c4 = Corpus(corpus, store=Store(corpus, ix))
+            self.assertEqual(c4.store_stats["removed"], 1)
+            self.assertNotIn("legal/msa-003.txt", {x.file for x in c4.docs})
+            with open(os.path.join(ix, "manifest.json")) as f:
+                self.assertTrue(json.load(f)["files"]["legal/msa-003.txt"]["removed"])
+            self.assertTrue(os.path.exists(os.path.join(ix, "docs", f"{old_sha}.json")))  # stored parse kept
+            c5 = Corpus(corpus, store=Store(corpus, ix, model_id="another-model"))
+            self.assertEqual(c5.index.reused, 0)
+            self.assertEqual(c5.index.computed, len(c5.units))
+
+    def test_same_results_with_and_without_store(self):
+        from ojrag.store import Store
+        plain = Corpus(CORPUS)
+        with tempfile.TemporaryDirectory() as d:
+            Corpus(CORPUS, store=Store(CORPUS, d))
+            stored = Corpus(CORPUS, store=Store(CORPUS, d))
+            for q in ("lock nut BW-1005 price", "notice period Thornbury", "total net sales France", "scan fuel price"):
+                self.assertEqual([u.uid for u in plain.index.search(q, "hybrid+rerank", 10)],
+                                 [u.uid for u in stored.index.search(q, "hybrid+rerank", 10)], q)
+            n = next(n for n, t in zip(stored.table_names, stored.tables) if t.file.startswith("erp/"))
+            self.assertEqual(stored.run_sql(f'SELECT ROUND(SUM("Quantity" * "Price"), 2) FROM "{n}" WHERE "Country" = \'France\'')[1][0][0], 1024.29)
+
+    def test_evidence_names_file_version(self):
+        import hashlib
+        c = Corpus(CORPUS)
+        res = ask(c, "What is the price of QH-0104?", Model(dry_run=True), dry_run=True)
+        self.assertTrue(res["evidence"])
+        for e in res["evidence"]:
+            with open(os.path.join(CORPUS, e["file"]), "rb") as f:
+                self.assertEqual(e["version"], hashlib.sha256(f.read()).hexdigest()[:12])
+
+
 if __name__ == "__main__":
     unittest.main()

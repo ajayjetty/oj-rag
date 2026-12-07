@@ -718,3 +718,13 @@ including: exactly four registered tools; unknown name, missing field and wrong 
 refused; no direct search, SQL or file-loading call left in the answer pipeline (count 0); every tool call a
 trace step with both schema checks passed. Dry runs of three questions in both editions gave identical evidence
 and model calls before and after the change. **Passed.**
+
+## Freshness and stored index: free checks (2026-12-07)
+
+Declared first in [eval/FRESHNESS-INDEX-CHECK.md](eval/FRESHNESS-INDEX-CHECK.md). 51 free tests pass on Python
+3.9.6 and 3.12.8, including, on a copy of the test corpus: first update 20 files parsed, every piece computed;
+second update 0 parsed, 0 computed, 64 reused; one edited email: 1 file parsed, only its pieces computed; a
+deleted file marked removed, its stored parse kept, left out of answers; a different model id recomputes every
+piece; search results and a SQL sum identical with and without the store; each evidence item's version equal to
+its file's SHA-256 prefix. Without `--index-dir`, dry runs of three questions in both editions are identical to
+before. **Passed.**

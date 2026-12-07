@@ -27,10 +27,13 @@ def exact_terms(question):
     return {t for t in TOKEN.findall(question.lower()) if any(ch.isdigit() for ch in t)}
 
 
+MODEL_ID = "tfidf-v1"  # the search model's id; stored features are kept per id (docs/FRESHNESS.md)
+
+
 class BM25:
-    def __init__(self, docs, k1=1.5, b=0.75):
+    def __init__(self, docs, k1=1.5, b=0.75, tf=None):
         self.k1, self.b = k1, b
-        self.tf = [Counter(tokens(d)) for d in docs]
+        self.tf = tf if tf is not None else [Counter(tokens(d)) for d in docs]
         self.len = [sum(c.values()) for c in self.tf]
         self.avg = sum(self.len) / max(1, len(self.len))
         df = Counter()
@@ -63,8 +66,8 @@ def features(text):
 
 
 class TfidfVector:
-    def __init__(self, docs):
-        raw = [features(d) for d in docs]
+    def __init__(self, docs, raw=None):
+        raw = raw if raw is not None else [features(d) for d in docs]
         df = Counter()
         for r in raw:
             df.update(r.keys())
@@ -87,11 +90,31 @@ def ranked(scores):
 
 
 class Index:
-    def __init__(self, units):
+    def __init__(self, units, cache=None):
+        """`cache` (optional): a FeatureCache. Pieces whose text hash is in it reuse their stored words and letter
+        groups; only new pieces are computed. Collection-wide weights are always recalculated."""
         self.units = units
         texts = [u.index_text for u in units]
-        self.bm25 = BM25(texts)
-        self.vec = TfidfVector(texts)
+        if cache is None:
+            self.bm25 = BM25(texts)
+            self.vec = TfidfVector(texts)
+            self.computed, self.reused = len(texts), 0
+            return
+        tfs, raws = [], []
+        self.computed = self.reused = 0
+        for t in texts:
+            hit = cache.get(t)
+            if hit is None:
+                hit = (Counter(tokens(t)), features(t))
+                cache.put(t, hit)
+                self.computed += 1
+            else:
+                self.reused += 1
+            tfs.append(hit[0])
+            raws.append(hit[1])
+        cache.flush()
+        self.bm25 = BM25(texts, tf=tfs)
+        self.vec = TfidfVector(texts, raw=raws)
 
     def search(self, q, mode, k, pool=20):
         """mode: bm25 | vector | hybrid | hybrid+rerank. Returns units, de-duplicated by what is read

@@ -45,6 +45,7 @@ class Doc:
     kind: str
     blocks: list = field(default_factory=list)
     tables: list = field(default_factory=list)
+    sha256: str = ""     # the file's content hash: the version an answer names
 
 
 NUM = re.compile(r"^\s*\$?\s*-?[\d,]*\.?\d+\s*$")
@@ -352,20 +353,29 @@ READERS = {".pdf": read_pdf, ".docx": read_docx, ".eml": read_eml, ".txt": read_
            ".xlsx": read_xlsx, ".csv": read_csv}
 
 
+def ingest_one(path, rel):
+    """Read one file; a file that cannot be read becomes an unreadable record, never an error for the corpus."""
+    ext = os.path.splitext(path)[1].lower()
+    try:
+        d = READERS[ext](path, rel)
+    except Exception as e:  # noqa: BLE001  one bad file never stops the corpus (fix 4, review 10)
+        d = Doc(rel, ext.lstrip("."))
+        d.blocks.append(Block(rel, "file", f"{rel} could not be read ({type(e).__name__}: {e}).", unreadable=True))
+    if not d.sha256:
+        import hashlib
+        with open(path, "rb") as f:
+            d.sha256 = hashlib.sha256(f.read()).hexdigest()
+    return d
+
+
 def ingest(root):
     docs = []
-    for dirpath, _, files in sorted(os.walk(root)):
+    for dirpath, dirnames, files in sorted(os.walk(root)):
+        dirnames[:] = sorted(d for d in dirnames if d != ".ojrag")
         for fn in sorted(files):
             ext = os.path.splitext(fn)[1].lower()
             if ext not in READERS:
                 continue
             p = os.path.join(dirpath, fn)
-            rel = os.path.relpath(p, root)
-            try:
-                docs.append(READERS[ext](p, rel))
-            except Exception as e:  # noqa: BLE001  one bad file never stops the corpus (fix 4, review 10)
-                d = Doc(rel, ext.lstrip("."))
-                d.blocks.append(Block(rel, "file", f"{rel} could not be read ({type(e).__name__}: {e}).",
-                                      unreadable=True))
-                docs.append(d)
+            docs.append(ingest_one(p, os.path.relpath(p, root)))
     return docs

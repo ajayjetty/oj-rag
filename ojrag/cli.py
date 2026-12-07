@@ -26,6 +26,8 @@ def main(argv=None):
         s = sub.add_parser(name)
         s.add_argument("--corpus", required=True, help="folder of files (PDF, DOCX, XLSX, CSV, EML, TXT)")
         s.add_argument("--sources", default=None, help="sources file: databases to read as well (docs/CONNECTORS.md)")
+        s.add_argument("--index-dir", default=None, help="use the stored index in this folder; only changed files are "
+                                                         "re-read (docs/FRESHNESS.md)")
         if name in ("search", "sql", "ask"):
             s.add_argument("text")
         if name == "search":
@@ -58,6 +60,9 @@ def main(argv=None):
     on.add_argument("--corpus", required=True)
     on.add_argument("--file", default="ontology.json", help="the reviewed ontology file (created or updated)")
     sub.add_parser("tools", help="list every tool a model's output can cause to run")
+    ix = sub.add_parser("index", help="build or update the stored index of a folder")
+    ix.add_argument("--corpus", required=True)
+    ix.add_argument("--index-dir", default=None)
     sy = sub.add_parser("sync")
     sy.add_argument("--sources", required=True, help="sources file with SharePoint entries (docs/CONNECTORS.md)")
     dm = sub.add_parser("domains")
@@ -138,7 +143,16 @@ def main(argv=None):
     if a.cmd == "entities" and not a.corpus:
         print("entities list needs --corpus")
         return 2
-    c = Corpus(a.corpus, sources=sources)
+    store = None
+    if a.cmd == "index" or getattr(a, "index_dir", None):
+        from .store import Store
+        store = Store(a.corpus, a.index_dir)
+    c = Corpus(a.corpus, sources=sources, store=store)
+    if a.cmd == "index":
+        s_ = c.store_stats
+        print(f"Index {store.dir}: {s_['parsed']} files read, {s_['loaded']} unchanged (from the store), "
+              f"{s_['removed']} marked removed; text pieces: {c.index.computed} computed, {c.index.reused} reused")
+        return 0
     if a.cmd == "ontology":
         from . import ontology
         r = ontology.regenerate(c, a.file)
@@ -221,7 +235,8 @@ def main(argv=None):
             cited = {x for cl in ans["claims"] for x in cl["evidence_ids"]}
             for e in res["evidence"]:
                 if e["id"] in cited:
-                    print(f"  [{e['id']}] {e['file']}, {e['loc']}")
+                    ver = f"  (version {e['version']})" if e.get("version") else ""
+                    print(f"  [{e['id']}] {e['file']}, {e['loc']}{ver}")
         tot = res["totals"]
         print(f"\n{tot['calls']} model calls, {tot['input_tokens']} in / {tot['output_tokens']} out tokens, "
               f"${tot['cost_usd']:.4f}, {res['ms'] / 1000:.1f} s")

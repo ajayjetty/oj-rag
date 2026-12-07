@@ -62,8 +62,8 @@ Not done: reading only changed rows (each command reads the listed tables in ful
 | How files appear | As `sharepoint:<name>/<path in the library>`, read like any other file |
 | Permissions | For each file, the names it is shared with (user emails, group and SharePoint-group names). With governance, a user must pass both the domain rule and the file's own permissions; list each user's email or group names next to their groups in the domains file |
 
-Not done: the content-hash re-index (the SHA-256 is stored for it; until that layer is built, the downloaded
-folder is read in full on each command), several sites per entry (use one entry per site), lists and pages
+Not done: putting SharePoint files in the stored index (docs/FRESHNESS.md; their SHA-256 is in their own sync
+state, and the downloaded files are read in full on each command), several sites per entry (use one entry per site), lists and pages
 (only the document library's files).
 
 ### Steps for a live test (the owner does these; Claude never creates an account)

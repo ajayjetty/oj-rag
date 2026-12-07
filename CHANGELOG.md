@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 (2026-12-07)
+- Stored index (`ojrag index`, `--index-dir`): manifest with SHA-256 per file, parsed files stored by content hash, search features stored per text piece and search-model id; only changed files are parsed and only changed pieces computed; a model change recomputes all; removed files marked, never deleted. docs/FRESHNESS.md.
+- Every evidence item names its file's version (SHA-256 prefix); `ojrag ask` prints it.
+- The `.ojrag` folder is never read as part of a corpus.
+- 51 free tests.
+
 ## 0.13.0 (2026-12-07)
 - Tool registry: search, search_file, run_sql and load_files, each with typed input and output schemas, checked on every call; the answer pipeline runs them only through the registry (old direct calls removed); `ojrag tools`; each call a trace step. docs/TOOLS.md. 48 free tests.
 

@@ -29,10 +29,16 @@ K_PER_FILE = 2                  # extra chunks from each file the router names
 class Corpus:
     """Everything read from one folder: prose units (strategy D), the search index, and the table store."""
 
-    def __init__(self, root, max_words=100, header="full", docs=None, governance=None, sources=None):
+    def __init__(self, root, max_words=100, header="full", docs=None, governance=None, sources=None, store=None):
         t = time.perf_counter()
         self.root = root
-        self.docs = docs if docs is not None else ingest(root)
+        self.store, self.store_stats = store, None
+        if docs is not None:
+            self.docs = docs
+        elif store is not None:  # stored index: only new or changed files are parsed (docs/FRESHNESS.md)
+            self.docs, self.store_stats = store.update()
+        else:
+            self.docs = ingest(root)
         self.source_permissions = {}  # file -> who it is shared with in its source system (SharePoint)
         if sources:  # connectors (docs/CONNECTORS.md)
             from .connectors import database, sharepoint
@@ -45,7 +51,7 @@ class Corpus:
         self.governance = governance  # set on a corpus restricted to one user (restricted_to)
         self._settings = (max_words, header)
         self.units = chunk.contextual(self.docs, max_words, header)
-        self.index = Index(self.units)
+        self.index = Index(self.units, cache=store.features if store is not None else None)
         self.tables = [t_ for d in self.docs for t_ in d.tables]
         self.con, self.table_names = load(self.tables)
         self.con.execute("PRAGMA query_only = ON")
@@ -60,7 +66,7 @@ class Corpus:
         allowed = [d for d in self.docs if policy.can_read(user, d.file, self.source_permissions.get(d.file))]
         info = {"user": user, "groups": sorted(policy.groups(user)), "domains": policy.readable_domains(user),
                 "files_visible": len(allowed), "files_hidden": len(self.docs) - len(allowed)}
-        c = Corpus(self.root, *self._settings, docs=allowed, governance=info)
+        c = Corpus(self.root, *self._settings, docs=allowed, governance=info, store=self.store)
         c.source_permissions = {f: p for f, p in self.source_permissions.items() if f in {d.file for d in allowed}}
         c.entities_file = getattr(self, "entities_file", None)
         c.ontology_file = getattr(self, "ontology_file", None)
@@ -405,6 +411,9 @@ def ask(corpus, question, model=None, dry_run=False, edition="standard"):
              {"sentences": "unknown in a dry run"})
 
     tr["check"] = check
+    versions = {d.file: d.sha256[:12] for d in corpus.docs}
+    for e in evidence:
+        e["version"] = versions.get(e["file"], "")  # the file's content hash: which version was used
     return {"question": question, "answer": ans,
             "evidence": [{k: v for k, v in e.items() if k != "addrs"} | {"addrs": [list(a) for a in e["addrs"]]} for e in evidence],
             "trace": tr.data, "ledger": ledger.calls, "totals": ledger.totals(),

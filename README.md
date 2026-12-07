@@ -6,7 +6,7 @@ Word policies, spreadsheets with merged headings and subtotal rows, CSV exports,
 and scans. It answers from text by searching it, and from tables by querying them, so a total over thousands
 of rows is exact.
 
-Open source (MIT) from OpenJetty. Version 0.10.0. Private repository until the owner says publish.
+Open source (MIT) from OpenJetty. Version 0.14.0. Private repository until the owner says publish.
 
 ## Results, failures first
 
@@ -33,7 +33,8 @@ What this does not prove yet: the question sets are small (32 to 42); most test 
 | Command line (`ojrag`) and a Python library | A local or open model (sovereign mode); Amazon Bedrock and Google Vertex clients |
 | Cost, tokens and time recorded for every answer; a run trace per answer with a schema check on every model output (`ojrag trace`) | Logging people in (the calling application says who is asking) |
 | Enterprise edition: a hash-chained audit log of every answer (`ojrag audit --verify`); business-unit data domains with access rules (`--domains`) | |
-| Runs on your own machine or server; only the model call leaves it | A stored index (it is rebuilt in memory on each command) |
+| Runs on your own machine or server; only the model call leaves it | |
+| A stored index that re-reads only changed files and re-indexes only changed text, with each answer naming the file version it used (docs/FRESHNESS.md) | |
 
 ## How it works
 
@@ -164,7 +165,7 @@ Checked: install with `[model]` on Python 3.12.8 (macOS); the free commands from
 python3 -m unittest discover -s tests
 ```
 
-48 free checks (no key, no network), among them: every test file is read; bad files never stop the rest;
+51 free checks (no key, no network), among them: every test file is read; bad files never stop the rest;
 SELECT is the only statement the store runs; merged headers are joined; "TBD" stays "not a number"; sums are
 exact; the scorer gives the answer key full marks.
 
@@ -186,6 +187,7 @@ Repeats the free search measurement in METRICS.md; results are identical on ever
 | [docs/ENTITIES.md](docs/ENTITIES.md) | Entity resolution: one entity per supplier, product or customer across files; merges logged and reversible |
 | [docs/ONTOLOGY.md](docs/ONTOLOGY.md) | The business's terms: a starter from the files, corrected by experts; when it is needed |
 | [docs/TOOLS.md](docs/TOOLS.md) | The tool registry: every action a model's output can cause, with typed inputs and outputs |
+| [docs/FRESHNESS.md](docs/FRESHNESS.md) | The stored index: only changed files and text re-read; file versions in answers |
 | [docs/CONNECTORS.md](docs/CONNECTORS.md) | Database and SharePoint connectors, how they stay read-only, live-test steps |
 | [docs/INSTALL.md](docs/INSTALL.md) | Installing for a team or company |
 | [docs/DESIGN-CHOICES.md](docs/DESIGN-CHOICES.md) | Why each choice, in plain words |

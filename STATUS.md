@@ -15,7 +15,8 @@
 | Entity resolution (structure-found mentions, reviewed merges, log) | Built | Free tests | Not hand tested by the owner |
 | Ontology layer (starter from structure, reviewed file) | Built | Free tests | Not hand tested by the owner |
 | Tool registry (four tools, typed and checked) | Built | Free tests | Not hand tested by the owner |
-| HTTP API, chat screen, Google Drive and mailbox connectors, local model, stored index, content-hash re-index | Not built | n/a | n/a |
+| Stored index and content-hash freshness; file versions in answers | Built | Free tests | Not hand tested by the owner |
+| HTTP API, chat screen, Google Drive and mailbox connectors, local model | Not built | n/a | n/a |
 | Enterprise standard documents (LAYERS, EVALUATION, COST, DEPLOY, SCALING) | Not written (TRACE, GOVERNANCE written) | n/a | n/a |
 
 Decided 2026-12-06: two editions; full retired.
