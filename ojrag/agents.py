@@ -62,6 +62,7 @@ class Corpus:
         c = Corpus(self.root, *self._settings, docs=allowed, governance=info)
         c.source_permissions = {f: p for f, p in self.source_permissions.items() if f in {d.file for d in allowed}}
         c.entities_file = getattr(self, "entities_file", None)
+        c.ontology_file = getattr(self, "ontology_file", None)
         return c
 
     def catalog(self):
@@ -79,6 +80,12 @@ class Corpus:
             from .entities import catalog_lines, load_reviewed, resolve
             ents, _ = resolve(self, load_reviewed(self.entities_file))
             lines += catalog_lines(ents)
+        if getattr(self, "ontology_file", None):
+            from .ontology import catalog_lines as ontology_lines
+            found = ontology_lines(self.ontology_file)
+            if found:
+                lines.append("Business terms confirmed by the company's experts:")
+                lines += found
         return "\n".join(lines)
 
     def file_blocks(self, file):

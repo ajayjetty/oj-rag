@@ -702,3 +702,11 @@ BW-1005 found as one entity in three files, BW-2003 in two; "Made-up Builders Lt
 not entities; "quorrin" and "Quorrin Hardware" proposed, not merged; merge and unmerge each logged, the merge
 kept and marked reversed; the router's prompt unchanged without an entities file. **Passed.** On the test corpus:
 97 entities, 26 of them in two or more files.
+
+## Ontology layer: free checks (2026-12-07)
+
+Declared first in [eval/ONTOLOGY-CHECK.md](eval/ONTOLOGY-CHECK.md). 44 free tests pass, including: code-family
+types BW, QH, PV, MSA and INV with examples; column types Customer and Approver; the relation Invoice with
+Customer; the term "2. Payment terms"; every item proposed; regenerating keeps experts' edits, adds no duplicate
+and marks a vanished item; only confirmed items reach the router. **Passed.** Starter on the test corpus: 96
+items (49 terms, 22 types, 14 attributes, 11 relations).

@@ -641,5 +641,54 @@ class Entities(unittest.TestCase):
         self.assertEqual([x["input_tokens"] for x in a["ledger"]], [x["input_tokens"] for x in b["ledger"]])
 
 
+class Ontology(unittest.TestCase):
+    """Ontology starter and reviewed file (eval/ONTOLOGY-CHECK.md)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from ojrag.ontology import starter
+        cls.c = Corpus(CORPUS)
+        cls.items = starter(cls.c)
+
+    def test_starter_by_structure(self):
+        for fam in ("BW", "QH", "PV", "MSA", "INV"):
+            self.assertIn(f"type:code:{fam}", self.items, fam)
+            self.assertTrue(self.items[f"type:code:{fam}"]["examples"])
+        for col in ("Customer", "Approver"):
+            self.assertIn(f"type:column:{col}", self.items)
+        self.assertIn("relation:Invoice|Customer", self.items)
+        self.assertIn("term:2. Payment terms", self.items)
+        self.assertEqual({it["status"] for it in self.items.values()}, {"proposed"})
+
+    def test_regenerate_keeps_experts_and_marks_gone(self):
+        from ojrag.ontology import catalog_lines, load, regenerate
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "ontology.json")
+            first = regenerate(self.c, path)
+            data = load(path)
+            data["items"]["type:code:QH"].update({"status": "confirmed", "label": "Quorrin product code",
+                                                  "synonyms": ["Item No.", "sku"]})
+            data["items"]["type:column:Country"]["status"] = "rejected"
+            data["items"]["term:legacy field"] = {"kind": "term", "name": "legacy field", "examples": [],
+                                                  "found_in": ["old.xlsx"], "status": "confirmed"}
+            with open(path, "w") as f:
+                json.dump(data, f)
+            again = regenerate(self.c, path)
+            self.assertEqual(again["added"], 0)
+            self.assertEqual(again["items"], first["items"] + 1)
+            data = load(path)
+            qh = data["items"]["type:code:QH"]
+            self.assertEqual((qh["status"], qh["label"], qh["synonyms"]), ("confirmed", "Quorrin product code", ["Item No.", "sku"]))
+            self.assertTrue(data["items"]["term:legacy field"]["not_found_in_corpus"])
+            lines = catalog_lines(path)
+            self.assertIn("- type Quorrin product code; also called Item No., sku", lines)
+            self.assertFalse(any("Country" in x for x in lines))
+            self.assertFalse(any("legacy field" in x for x in lines))
+            c2 = Corpus(CORPUS)
+            c2.ontology_file = path
+            self.assertIn("Quorrin product code", c2.catalog())
+        self.assertNotIn("Business terms", Corpus(CORPUS).catalog())
+
+
 if __name__ == "__main__":
     unittest.main()

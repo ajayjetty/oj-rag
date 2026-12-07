@@ -44,6 +44,8 @@ def main(argv=None):
                                                           "--domains (default: the login name)")
             s.add_argument("--entities", default=None, help="reviewed entities file: entities found in two or "
                                                               "more files are shown to the router (docs/ENTITIES.md)")
+            s.add_argument("--ontology", default=None, help="reviewed ontology file: confirmed terms are shown to "
+                                                              "the router (docs/ONTOLOGY.md)")
             s.add_argument("--domains", default=None, help="enterprise: a domains file; only files this user may "
                                                              "read are used (docs/GOVERNANCE.md)")
     en = sub.add_parser("entities")
@@ -52,6 +54,9 @@ def main(argv=None):
     en.add_argument("--corpus", default=None)
     en.add_argument("--file", default="entities.json", help="the reviewed entities file")
     en.add_argument("--user", default=None)
+    on = sub.add_parser("ontology")
+    on.add_argument("--corpus", required=True)
+    on.add_argument("--file", default="ontology.json", help="the reviewed ontology file (created or updated)")
     sy = sub.add_parser("sync")
     sy.add_argument("--sources", required=True, help="sources file with SharePoint entries (docs/CONNECTORS.md)")
     dm = sub.add_parser("domains")
@@ -127,6 +132,12 @@ def main(argv=None):
         print("entities list needs --corpus")
         return 2
     c = Corpus(a.corpus, sources=sources)
+    if a.cmd == "ontology":
+        from . import ontology
+        r = ontology.regenerate(c, a.file)
+        print(f"{a.file}: {r['items']} items; {r['added']} new (proposed), {r['kept']} kept with experts' edits, "
+              f"{r['marked_not_found']} marked not found in corpus")
+        return 0
     if a.cmd == "entities":
         from . import entities
         ents, props = entities.resolve(c, entities.load_reviewed(a.file))
@@ -148,6 +159,8 @@ def main(argv=None):
         return 0
     if a.cmd == "ask" and a.entities:
         c.entities_file = a.entities
+    if a.cmd == "ask" and a.ontology:
+        c.ontology_file = a.ontology
     if a.cmd == "ask" and a.domains:
         import getpass
         c = c.restricted_to(Policy.load(a.domains), a.user or getpass.getuser())

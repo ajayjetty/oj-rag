@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.0 (2026-12-07)
+- Ontology layer: starter from structure (code families, column types, attributes, relations, terms), all proposed; reviewed `ontology.json` where experts confirm, reject, label and add synonyms; regenerating never overwrites experts or deletes; `ojrag ontology`, `--ontology`. docs/ONTOLOGY.md. 44 free tests.
+
 ## 0.11.0 (2026-12-07)
 - Entity resolution: mentions by structure (codes, short text columns, email senders), grouped by normalised spelling; merges only by people in a reviewed file; merge and unmerge appended to a log; `ojrag entities`, `--entities`. docs/ENTITIES.md. 42 free tests.
 

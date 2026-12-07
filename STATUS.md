@@ -13,6 +13,7 @@
 | Full configuration | Retired (enterprise replaces it) | Fresh proof 2: 31 of 32 | n/a |
 | Security: SELECT-only store, bad-file tolerance | Built | Free tests | n/a |
 | Entity resolution (structure-found mentions, reviewed merges, log) | Built | Free tests | Not hand tested by the owner |
+| Ontology layer (starter from structure, reviewed file) | Built | Free tests | Not hand tested by the owner |
 | HTTP API, chat screen, Google Drive and mailbox connectors, local model, stored index, content-hash re-index | Not built | n/a | n/a |
 | Enterprise standard documents (LAYERS, EVALUATION, COST, DEPLOY, SCALING) | Not written (TRACE, GOVERNANCE written) | n/a | n/a |
 

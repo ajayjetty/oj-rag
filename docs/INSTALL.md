@@ -78,7 +78,7 @@ multi-agent system, $0.024 for the single-agent baseline; 14.5 s and 6.7 s per q
 .venv/bin/python -m unittest discover -s tests
 ```
 
-Expect `Ran 42 tests ... OK`. Free, no key, no network. Checked on Python 3.9.6 and 3.12.8.
+Expect `Ran 44 tests ... OK`. Free, no key, no network. Checked on Python 3.9.6 and 3.12.8.
 
 ```bash
 .venv/bin/ojrag files --corpus corpus/sources
