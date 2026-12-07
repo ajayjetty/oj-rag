@@ -61,10 +61,12 @@ class Corpus:
                 "files_visible": len(allowed), "files_hidden": len(self.docs) - len(allowed)}
         c = Corpus(self.root, *self._settings, docs=allowed, governance=info)
         c.source_permissions = {f: p for f, p in self.source_permissions.items() if f in {d.file for d in allowed}}
+        c.entities_file = getattr(self, "entities_file", None)
         return c
 
     def catalog(self):
-        """What the router sees: one line per file, and one line per table."""
+        """What the router sees: one line per file, one line per table, and, when a reviewed entities file is
+        given (`self.entities_file`), the entities found in two or more files."""
         lines = []
         for d in self.docs:
             title = next((b.doc_title for b in d.blocks if b.doc_title), "")
@@ -73,6 +75,10 @@ class Corpus:
             lines.append(f"- {d.file} [{d.kind}] {title[:160]}{extra}")
         for n, t in zip(self.table_names, self.tables):
             lines.append(f"- table {n}: {t.file} sheet {t.sheet}, {len(t.rows)} rows, columns: {', '.join(t.columns)}")
+        if getattr(self, "entities_file", None):
+            from .entities import catalog_lines, load_reviewed, resolve
+            ents, _ = resolve(self, load_reviewed(self.entities_file))
+            lines += catalog_lines(ents)
         return "\n".join(lines)
 
     def file_blocks(self, file):

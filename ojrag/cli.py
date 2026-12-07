@@ -42,8 +42,16 @@ def main(argv=None):
             s.add_argument("--audit-log", default=audit.DEFAULT_PATH, help="enterprise audit log file")
             s.add_argument("--user", default=None, help="who is asking: recorded in the audit log and used by "
                                                           "--domains (default: the login name)")
+            s.add_argument("--entities", default=None, help="reviewed entities file: entities found in two or "
+                                                              "more files are shown to the router (docs/ENTITIES.md)")
             s.add_argument("--domains", default=None, help="enterprise: a domains file; only files this user may "
                                                              "read are used (docs/GOVERNANCE.md)")
+    en = sub.add_parser("entities")
+    en.add_argument("action", nargs="?", default="list", choices=["list", "merge", "unmerge"])
+    en.add_argument("keys", nargs="*", help="merge: INTO FROM [FROM ...]; unmerge: KEY")
+    en.add_argument("--corpus", default=None)
+    en.add_argument("--file", default="entities.json", help="the reviewed entities file")
+    en.add_argument("--user", default=None)
     sy = sub.add_parser("sync")
     sy.add_argument("--sources", required=True, help="sources file with SharePoint entries (docs/CONNECTORS.md)")
     dm = sub.add_parser("domains")
@@ -59,6 +67,20 @@ def main(argv=None):
     au.add_argument("--audit-log", default=audit.DEFAULT_PATH)
     a = p.parse_args(argv)
 
+    if a.cmd == "entities" and a.action in ("merge", "unmerge"):
+        from . import entities
+        if a.action == "merge":
+            if len(a.keys) < 2:
+                print("merge needs INTO and at least one FROM")
+                return 2
+            line = entities.merge(a.file, a.keys[0], a.keys[1:], a.user)
+        else:
+            if len(a.keys) != 1:
+                print("unmerge needs one KEY")
+                return 2
+            line = entities.unmerge(a.file, a.keys[0], a.user)
+        print(f"{line['action']}: {line['into']} <- {', '.join(line['keys']) or 'nothing'} (logged)")
+        return 0
     if a.cmd == "sync":
         from .connectors import sharepoint
         with open(a.sources, encoding="utf-8") as f:
@@ -101,7 +123,21 @@ def main(argv=None):
     if getattr(a, "sources", None):
         with open(a.sources, encoding="utf-8") as f:
             sources = json.load(f)
+    if a.cmd == "entities" and not a.corpus:
+        print("entities list needs --corpus")
+        return 2
     c = Corpus(a.corpus, sources=sources)
+    if a.cmd == "entities":
+        from . import entities
+        ents, props = entities.resolve(c, entities.load_reviewed(a.file))
+        for e in ents:
+            if len(e["files"]) >= 2 or e["merged_from"]:
+                print(f"{e['key']}: {' | '.join(e['names'])}  ({', '.join(e['roles']) or ', '.join(e['kinds'])})\n"
+                      f"    in {', '.join(e['files'])}" + (f"\n    merged from {', '.join(e['merged_from'])}" if e["merged_from"] else ""))
+        print(f"{len(ents)} entities; {sum(1 for e in ents if len(e['files']) >= 2)} found in two or more files")
+        for p_ in props:
+            print(f"PROPOSED merge (not applied): {p_['from'][0]} -> {p_['into']}  ({p_['why']})")
+        return 0
     if a.cmd == "domains":
         pol = Policy.load(a.domains)
         for f, dom, readers in pol.describe([d.file for d in c.docs]):
@@ -110,6 +146,8 @@ def main(argv=None):
                 mark = "  [can read]" if pol.can_read(a.user, f) else "  [hidden]"
             print(f"{f}: {dom or '(no domain)'}; readers: {', '.join(readers) or 'nobody'}{mark}")
         return 0
+    if a.cmd == "ask" and a.entities:
+        c.entities_file = a.entities
     if a.cmd == "ask" and a.domains:
         import getpass
         c = c.restricted_to(Policy.load(a.domains), a.user or getpass.getuser())

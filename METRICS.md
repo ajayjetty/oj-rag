@@ -693,3 +693,12 @@ Declared first in [eval/DB-CONNECTOR-CHECK.md](eval/DB-CONNECTOR-CHECK.md) and
   permissions. **Passed.**
 
 Not tested: a live Postgres, MySQL or SQL Server, and a live Microsoft 365 tenant.
+
+## Entity resolution: free checks (2026-12-07)
+
+Declared first in [eval/ENTITIES-CHECK.md](eval/ENTITIES-CHECK.md); two examples in it were corrected to what
+the corpus contains before any test ran (the correction is in the file). 42 free tests pass, including:
+BW-1005 found as one entity in three files, BW-2003 in two; "Made-up Builders Ltd" with role Customer; dates
+not entities; "quorrin" and "Quorrin Hardware" proposed, not merged; merge and unmerge each logged, the merge
+kept and marked reversed; the router's prompt unchanged without an entities file. **Passed.** On the test corpus:
+97 entities, 26 of them in two or more files.

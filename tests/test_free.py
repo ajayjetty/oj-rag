@@ -587,5 +587,59 @@ class SharePointConnector(unittest.TestCase):
             self.assertIn("OJRAG_SP_S", str(e.exception))
 
 
+class Entities(unittest.TestCase):
+    """Entity resolution across sources (eval/ENTITIES-CHECK.md)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.c = Corpus(CORPUS)
+
+    def ent(self, ents, key):
+        return next(e for e in ents if e["key"] == key)
+
+    def test_codes_and_values_across_files(self):
+        from ojrag.entities import resolve
+        ents, props = resolve(self.c)
+        self.assertEqual(self.ent(ents, "bw 1005")["files"], ["purchasing-share/2-stock-export-quorrin.xlsx",
+                                                              "supplier-portal/1-price-list-brindlewick.pdf",
+                                                              "supplier-portal/3-price-survey.pdf"])
+        self.assertEqual(self.ent(ents, "bw 2003")["files"], ["email/2026-10-20-brindlewick-coupling-quote.eml",
+                                                              "supplier-portal/1-price-list-brindlewick.pdf"])
+        builders = self.ent(ents, "made up builders ltd")
+        self.assertEqual(builders["roles"], ["Customer"])
+        self.assertFalse(any(e["key"].startswith("2026 10 15") for e in ents))
+        self.assertIn({"into": "quorrin hardware", "from": ["quorrin"], "why": "'quorrin' is the start of 'quorrin hardware'"}, props)
+        self.assertEqual(self.ent(ents, "quorrin")["merged_from"], [])  # proposed, not merged
+
+    def test_merge_and_unmerge_are_logged(self):
+        from ojrag.entities import load_reviewed, merge, resolve, unmerge
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "entities.json")
+            merge(path, "Quorrin Hardware", ["quorrin"], user="reviewer")
+            ents, _ = resolve(self.c, load_reviewed(path))
+            q = self.ent(ents, "quorrin hardware")
+            self.assertEqual(q["merged_from"], ["quorrin"])
+            self.assertFalse(any(e["key"] == "quorrin" for e in ents))
+            unmerge(path, "quorrin", user="reviewer")
+            ents, _ = resolve(self.c, load_reviewed(path))
+            self.assertTrue(any(e["key"] == "quorrin" for e in ents))
+            with open(os.path.join(d, "entities-log.jsonl")) as f:
+                log = [json.loads(l) for l in f]
+            self.assertEqual([(x["action"], x["into"], x["keys"]) for x in log],
+                             [("merge", "quorrin hardware", ["quorrin"]), ("unmerge", "quorrin", ["quorrin"])])
+            self.assertEqual(load_reviewed(path)["merges"][0]["status"], "reversed")  # kept, marked
+
+    def test_catalog_unchanged_without_entities_file(self):
+        before = self.c.catalog()
+        self.assertNotIn("- entity ", before)
+        c2 = Corpus(CORPUS)
+        with tempfile.TemporaryDirectory() as d:
+            c2.entities_file = os.path.join(d, "entities.json")
+            self.assertIn("- entity BW-1005", c2.catalog())
+        a = ask(self.c, "What is the price of QH-0104?", Model(dry_run=True), dry_run=True)
+        b = ask(Corpus(CORPUS), "What is the price of QH-0104?", Model(dry_run=True), dry_run=True)
+        self.assertEqual([x["input_tokens"] for x in a["ledger"]], [x["input_tokens"] for x in b["ledger"]])
+
+
 if __name__ == "__main__":
     unittest.main()

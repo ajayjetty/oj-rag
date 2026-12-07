@@ -12,6 +12,7 @@
 | SharePoint connector (Graph, Sites.Selected, delta, permissions) | Built | Free tests (stand-in Graph responses) | Live test needs a Microsoft 365 test tenant the owner creates (docs/CONNECTORS.md) |
 | Full configuration | Retired (enterprise replaces it) | Fresh proof 2: 31 of 32 | n/a |
 | Security: SELECT-only store, bad-file tolerance | Built | Free tests | n/a |
+| Entity resolution (structure-found mentions, reviewed merges, log) | Built | Free tests | Not hand tested by the owner |
 | HTTP API, chat screen, Google Drive and mailbox connectors, local model, stored index, content-hash re-index | Not built | n/a | n/a |
 | Enterprise standard documents (LAYERS, EVALUATION, COST, DEPLOY, SCALING) | Not written (TRACE, GOVERNANCE written) | n/a | n/a |
 

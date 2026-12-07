@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.11.0 (2026-12-07)
+- Entity resolution: mentions by structure (codes, short text columns, email senders), grouped by normalised spelling; merges only by people in a reviewed file; merge and unmerge appended to a log; `ojrag entities`, `--entities`. docs/ENTITIES.md. 42 free tests.
+
 ## 0.10.0 (2026-12-06)
 - Database connector (read-only): Postgres, MySQL, SQL Server and SQLite tables into typed tables; statements built by the connector only; read-only session where supported; drivers as optional extras.
 - SharePoint connector (read-only): Microsoft Graph with Sites.Selected, delta sync of changed files, deleted files marked removed (never deleted), SHA-256 per file, each file's permissions enforced with governance; `ojrag sync`.
