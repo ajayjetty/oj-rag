@@ -164,7 +164,7 @@ Checked: install with `[model]` on Python 3.12.8 (macOS); the free commands from
 python3 -m unittest discover -s tests
 ```
 
-44 free checks (no key, no network), among them: every test file is read; bad files never stop the rest;
+48 free checks (no key, no network), among them: every test file is read; bad files never stop the rest;
 SELECT is the only statement the store runs; merged headers are joined; "TBD" stays "not a number"; sums are
 exact; the scorer gives the answer key full marks.
 
@@ -185,6 +185,7 @@ Repeats the free search measurement in METRICS.md; results are identical on ever
 | [docs/GOVERNANCE.md](docs/GOVERNANCE.md) | Data domains, access rules, what is recorded, limits |
 | [docs/ENTITIES.md](docs/ENTITIES.md) | Entity resolution: one entity per supplier, product or customer across files; merges logged and reversible |
 | [docs/ONTOLOGY.md](docs/ONTOLOGY.md) | The business's terms: a starter from the files, corrected by experts; when it is needed |
+| [docs/TOOLS.md](docs/TOOLS.md) | The tool registry: every action a model's output can cause, with typed inputs and outputs |
 | [docs/CONNECTORS.md](docs/CONNECTORS.md) | Database and SharePoint connectors, how they stay read-only, live-test steps |
 | [docs/INSTALL.md](docs/INSTALL.md) | Installing for a team or company |
 | [docs/DESIGN-CHOICES.md](docs/DESIGN-CHOICES.md) | Why each choice, in plain words |

@@ -710,3 +710,11 @@ types BW, QH, PV, MSA and INV with examples; column types Customer and Approver;
 Customer; the term "2. Payment terms"; every item proposed; regenerating keeps experts' edits, adds no duplicate
 and marks a vanished item; only confirmed items reach the router. **Passed.** Starter on the test corpus: 96
 items (49 terms, 22 types, 14 attributes, 11 relations).
+
+## Tool registry: free checks (2026-12-07)
+
+Declared first in [eval/TOOLS-CHECK.md](eval/TOOLS-CHECK.md). 48 free tests pass on Python 3.9.6 and 3.12.8,
+including: exactly four registered tools; unknown name, missing field and wrong type refused; a bad output
+refused; no direct search, SQL or file-loading call left in the answer pipeline (count 0); every tool call a
+trace step with both schema checks passed. Dry runs of three questions in both editions gave identical evidence
+and model calls before and after the change. **Passed.**

@@ -40,10 +40,10 @@ Step 3: table  [agents.ask / table agent; model: claude-opus-5-5, effort low]
 | Step | Component | Model |
 |---|---|---|
 | router | splits the question into parts, marks table parts, names files to compare | yes |
-| search | hybrid search; lists every evidence item it added (id, file, page or section) | no |
+| tool: search, tool: search_file | hybrid search for a sub-question or a named file; lists the chunks found (docs/TOOLS.md) | no |
 | table | writes one SELECT for a table part | yes |
-| run query | runs that SELECT on the SELECT-only store; rows and the file it came from | no |
-| load both versions | when two files are compared, both are added whole | no |
+| tool: run_sql | runs that SELECT on the SELECT-only store; columns, row count, tables read | no |
+| tool: load_files | when two files are compared, both are added whole | no |
 | answerer | writes the answer as sentences, each with its figures and evidence ids | yes |
 | figure check | code check that each figure appears in its cited evidence; notes only, never a flag in the answer | no |
 | review (enterprise) | model review of each sentence; doubtful ones are flagged "[flag N]" with the reason; nothing is removed | yes |
@@ -86,6 +86,6 @@ where people cannot rewrite the whole file, or copy it to write-once storage, if
 
 Free tests in `tests/test_free.py` (class `TraceAndAudit`): the validator accepts a valid plan and rejects a
 missing field, a wrong type, an extra field and a value outside its list; an invalid router plan stops the
-answer with a failed step; a full run records router, search, table, run query, answerer, figure check and
+answer with a failed step; a full run records router, table, tool: run_sql, answerer, figure check and
 review, each model step with "passed" and its tokens; `ojrag trace` prints a saved trace; the audit log
 verifies after two answers and fails after one line is edited or one is removed.

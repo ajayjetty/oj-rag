@@ -57,6 +57,7 @@ def main(argv=None):
     on = sub.add_parser("ontology")
     on.add_argument("--corpus", required=True)
     on.add_argument("--file", default="ontology.json", help="the reviewed ontology file (created or updated)")
+    sub.add_parser("tools", help="list every tool a model's output can cause to run")
     sy = sub.add_parser("sync")
     sy.add_argument("--sources", required=True, help="sources file with SharePoint entries (docs/CONNECTORS.md)")
     dm = sub.add_parser("domains")
@@ -85,6 +86,12 @@ def main(argv=None):
                 return 2
             line = entities.unmerge(a.file, a.keys[0], a.user)
         print(f"{line['action']}: {line['into']} <- {', '.join(line['keys']) or 'nothing'} (logged)")
+        return 0
+    if a.cmd == "tools":
+        from .tools import describe
+        for t in describe():
+            print(f"{t['name']}: {t['description']}\n    input:  {json.dumps(t['input']['properties'])}\n"
+                  f"    output: {json.dumps(t['output']['properties'])}")
         return 0
     if a.cmd == "sync":
         from .connectors import sharepoint

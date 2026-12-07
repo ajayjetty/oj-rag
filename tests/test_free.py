@@ -274,7 +274,7 @@ class TraceAndAudit(unittest.TestCase):
         from ojrag import cli, trace
         res = ask(self.c, "How much is owed by Made-up Builders?", self.fake(self.good_outputs()), edition="enterprise")
         names = [s["name"] for s in res["trace"]["steps"]]
-        self.assertEqual(names, ["router", "search", "table", "run query", "answerer", "figure check", "review"])
+        self.assertEqual(names, ["router", "table", "tool: run_sql", "answerer", "figure check", "review"])
         for st in res["trace"]["steps"]:
             if st["model"] != "none":
                 self.assertEqual(st["schema_check"], "passed", st["name"])
@@ -286,7 +286,7 @@ class TraceAndAudit(unittest.TestCase):
             with redirect_stdout(buf):
                 cli.main(["trace", res["trace"]["id"], "--trace-dir", d])
             text = buf.getvalue()
-            self.assertIn("Step 4: run query", text)
+            self.assertIn("Step 3: tool: run_sql", text)
             self.assertIn("schema: passed", text)
 
     def test_audit_chain(self):
@@ -688,6 +688,52 @@ class Ontology(unittest.TestCase):
             c2.ontology_file = path
             self.assertIn("Quorrin product code", c2.catalog())
         self.assertNotIn("Business terms", Corpus(CORPUS).catalog())
+
+
+class Tools(unittest.TestCase):
+    """Tool registry (eval/TOOLS-CHECK.md)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.c = Corpus(CORPUS)
+
+    def test_registry_is_the_only_way(self):
+        import inspect
+        from ojrag import agents
+        from ojrag.tools import REGISTRY
+        self.assertEqual(sorted(REGISTRY), ["load_files", "run_sql", "search", "search_file"])
+        src = inspect.getsource(agents.ask)
+        for direct in ("corpus.run_sql(", "corpus.index.search(", "corpus.file_blocks(", "Index(sub)"):
+            self.assertEqual(src.count(direct), 0, direct)
+
+    def test_refusals(self):
+        from ojrag.tools import ToolRefused, dispatch
+        with self.assertRaises(ToolRefused):
+            dispatch("delete_files", {}, self.c)
+        with self.assertRaises(ToolRefused):
+            dispatch("run_sql", {}, self.c)                       # missing field
+        with self.assertRaises(ToolRefused):
+            dispatch("search", {"query": "x", "k": "5"}, self.c)  # wrong type
+        out, _ = dispatch("search", {"query": "lock nut BW-1005", "k": 3}, self.c)
+        self.assertTrue(out["chunks"])
+
+    def test_output_schema_checked(self):
+        from ojrag import tools
+        bad = tools.Tool("search", "x", tools.REGISTRY["search"].input_schema, tools.REGISTRY["search"].output_schema,
+                         lambda corpus, args: ({"chunks": "not a list"}, None))
+        saved = tools.REGISTRY["search"]
+        tools.REGISTRY["search"] = bad
+        try:
+            with self.assertRaises(tools.ToolRefused):
+                tools.dispatch("search", {"query": "x", "k": 1}, self.c)
+        finally:
+            tools.REGISTRY["search"] = saved
+
+    def test_tool_calls_are_trace_steps(self):
+        res = ask(self.c, "What is the price of QH-0104?", Model(dry_run=True), dry_run=True)
+        steps = [s for s in res["trace"]["steps"] if s["name"].startswith("tool: ")]
+        self.assertTrue(steps)
+        self.assertEqual({s["schema_check"] for s in steps}, {"passed (input and output)"})
 
 
 if __name__ == "__main__":

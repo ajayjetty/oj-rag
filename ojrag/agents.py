@@ -17,6 +17,7 @@ from .ingest import ingest
 from .llm import Ledger, Model
 from .search import Index
 from .tables import card, identifiers, load, lock, schema, unknown_identifiers
+from .tools import ToolRefused, dispatch
 from .trace import Trace, schema_result, validate
 
 SEARCH_MODE = "hybrid+rerank"   # chosen on the tune split (METRICS.md)
@@ -312,24 +313,16 @@ def ask(corpus, question, model=None, dry_run=False, edition="standard"):
         evidence.append({"id": f"e{len(evidence) + 1}", "file": u.file, "loc": a[1] if u.kind == "prose" else f"table card {a[4]}",
                          "text": u.read_text, "addrs": u.addrs})
 
-    # 2. Search: one search per document sub-question, plus the best chunks of each named file.
-    ts = time.perf_counter()
-    before = len(evidence)
+    # 2. Search (registered tools only): one search per document sub-question, plus each named file's best chunks.
     for sq in plan.get("sub_questions", []):
         if sq["target"] == "documents":
-            for u in corpus.index.search(sq["text"], SEARCH_MODE, K):
-                if u.kind == "prose":
-                    add_unit(u)
-    for f in plan.get("files", []):
-        sub = [u for u in corpus.units if u.file == f and u.kind == "prose"]
-        if sub:
-            for u in Index(sub).search(question, SEARCH_MODE, K_PER_FILE):
+            _, units = dispatch("search", {"query": sq["text"], "k": K}, corpus, tr)
+            for u in units:
                 add_unit(u)
-    tr.step("search", "search.Index (" + SEARCH_MODE + ")",
-            {"document sub-questions": [sq["text"] for sq in plan.get("sub_questions", []) if sq["target"] == "documents"],
-             "named files": plan.get("files", []), "k": K, "k per named file": K_PER_FILE},
-            {"evidence items": len(evidence) - before},
-            sources=[f"{e['id']} {e['file']} {e['loc']}" for e in evidence[before:]], ms=(time.perf_counter() - ts) * 1000)
+    for f in plan.get("files", []):
+        _, units = dispatch("search_file", {"file": f, "query": question, "k": K_PER_FILE}, corpus, tr)
+        for u in units:
+            add_unit(u)
 
     # 3. Table agent: one SQL per table sub-question; one retry with the error.
     tr["sql"] = []
@@ -343,10 +336,8 @@ def ask(corpus, question, model=None, dry_run=False, edition="standard"):
         for attempt in (1, 2):
             if not _usable(out) or out.get("_schema_failed"):
                 break
-            ts = time.perf_counter()
             try:
-                cols, rows = corpus.run_sql(out["sql"])
-                used = corpus.tables_in(out["sql"])
+                _, (cols, rows, used) = dispatch("run_sql", {"sql": out["sql"]}, corpus, tr)
                 # Fix 4 A: the result carries its tables' title rows and notes (e.g. "Net = Sales + Returns").
                 context = [{"table": n, "file": t.file, "sheet": t.sheet, "title": t.title_rows,
                             "notes": [x["text"] for x in t.notes]} for n, t in used]
@@ -356,15 +347,11 @@ def ask(corpus, question, model=None, dry_run=False, edition="standard"):
                 evidence.append({"id": eid, "file": files[0],
                                  "loc": f"query on {', '.join(n for n, _ in used) or out['table']}", "text": text,
                                  "addrs": [(t.file, f"query on {n}", 0, "", t.sheet) for n, t in used]})
-                tr["sql"].append({"sql": out["sql"], "rows": len(rows), "attempt": attempt})
-                tr.step("run query", "tables (SQLite, SELECT only)", {"sql": out["sql"]},
-                        {"columns": cols, "rows": len(rows)}, sources=[f"{eid} " + ", ".join(files)],
-                        ms=(time.perf_counter() - ts) * 1000)
+                tr["sql"].append({"sql": out["sql"], "rows": len(rows), "attempt": attempt, "evidence": eid})
                 break
-            except sqlite3.Error as err:
+            except (sqlite3.Error, ToolRefused) as err:
                 tr["sql"].append({"sql": out["sql"], "error": str(err), "attempt": attempt})
-                tr.step("run query", "tables (SQLite, SELECT only)", {"sql": out["sql"]}, {"error": str(err)},
-                        ms=(time.perf_counter() - ts) * 1000)
+                tr.step("query failed", "tables (SQLite, SELECT only)", {"sql": out["sql"]}, {"error": str(err)})
                 if attempt == 2:
                     break
                 out = call("table", "agents.ask / table agent (retry)", SQL_SYS,
@@ -374,13 +361,10 @@ def ask(corpus, question, model=None, dry_run=False, edition="standard"):
     # 4. Comparison: when the router names two files to compare, both go into the evidence whole.
     files = plan.get("compare", [])
     if len(files) == 2:
-        before = len(evidence)
-        for f in files:
-            for b in corpus.file_blocks(f):
-                evidence.append({"id": f"e{len(evidence) + 1}", "file": f, "loc": b.loc, "text": b.text,
-                                 "addrs": [chunk._addr(b)]})
-        tr.step("load both versions", "agents.ask", {"files": files}, {"evidence items": len(evidence) - before},
-                sources=[f"{e['id']} {e['file']} {e['loc']}" for e in evidence[before:]])
+        _, blocks = dispatch("load_files", {"files": files}, corpus, tr)
+        for f, b in blocks:
+            evidence.append({"id": f"e{len(evidence) + 1}", "file": f, "loc": b.loc, "text": b.text,
+                             "addrs": [chunk._addr(b)]})
 
     # 5. Answerer
     user = f"Question: {question}\n\nEvidence:\n{_evidence_text(evidence)}"

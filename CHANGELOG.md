@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.0 (2026-12-07)
+- Tool registry: search, search_file, run_sql and load_files, each with typed input and output schemas, checked on every call; the answer pipeline runs them only through the registry (old direct calls removed); `ojrag tools`; each call a trace step. docs/TOOLS.md. 48 free tests.
+
 ## 0.12.0 (2026-12-07)
 - Ontology layer: starter from structure (code families, column types, attributes, relations, terms), all proposed; reviewed `ontology.json` where experts confirm, reject, label and add synonyms; regenerating never overwrites experts or deletes; `ojrag ontology`, `--ontology`. docs/ONTOLOGY.md. 44 free tests.
 
