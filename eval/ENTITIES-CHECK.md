@@ -33,3 +33,12 @@ by model.
    "Made-up Builders Ltd" comes from the register's Customer column; "Brindlewick" and "Brindlewick Supply" are
    proposed, not merged; a merge joins them and logs one line; an unmerge splits them again and logs a second
    line; the log is never rewritten; without `--entities` the dry-run ledger is unchanged.
+
+## Correction to the pass rule (2026-12-07, before any test ran)
+
+Two examples above were wrong about the corpus, found when the code first ran on it: the Legal Desk email
+does not contain "MSA-002" (it says "the Thornbury supply contract"), and "Brindlewick Supply" never appears as
+a structured mention (only inside prose, which this change does not read). They are replaced by examples that
+are in the files: **BW-2003** is one entity found in the October list and Brindlewick's email; and the email
+domain **"quorrin"** and the sender name **"Quorrin Hardware"** are proposed, not merged. The rest of the rule
+is unchanged. Dates (2026-10-15 and similar) are also left out of mentions, as they are values, not entities.
