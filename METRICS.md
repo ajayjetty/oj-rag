@@ -728,3 +728,17 @@ deleted file marked removed, its stored parse kept, left out of answers; a diffe
 piece; search results and a SQL sum identical with and without the store; each evidence item's version equal to
 its file's SHA-256 prefix. Without `--index-dir`, dry runs of three questions in both editions are identical to
 before. **Passed.**
+
+## Scaling: free measurement (2026-12-07)
+
+`eval/scaling.py` and `eval/scaling_prompts.py` on 1, 5, 10 and 20 copies of the test corpus, one process each,
+no model calls (`runs/scaling-2026-12-07/`). Build, search time, prompt size and memory all grew in step with
+the corpus: at 20 copies (400 files) the build took 2.3 s, search 3.7 ms per query, peak memory 400 MB, and the
+router's and table agent's prompts about 22,736 and 42,313 estimated tokens. Details: docs/SCALING.md.
+
+## Documents checked against results (2026-12-07)
+
+docs/LAYERS.md, EVALUATION.md, COST.md, DEPLOY.md and SCALING.md written. `tests/test_docs.py` checks that every
+figure they quote equals the value computed from the stored run files (`eval/doc_figures.py`), that every
+file, `ojrag` command and flag any document names exists, and that the "not built" claims hold in the code.
+56 free tests pass. **Passed.**

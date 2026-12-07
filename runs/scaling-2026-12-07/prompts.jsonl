@@ -1,0 +1,4 @@
+{"copies": 1, "router_input_tokens_est": 1431, "table_input_tokens_est": 2302, "answerer_input_tokens_est": 676}
+{"copies": 5, "router_input_tokens_est": 5913, "table_input_tokens_est": 10723, "answerer_input_tokens_est": 419}
+{"copies": 10, "router_input_tokens_est": 11517, "table_input_tokens_est": 21249, "answerer_input_tokens_est": 419}
+{"copies": 20, "router_input_tokens_est": 22736, "table_input_tokens_est": 42313, "answerer_input_tokens_est": 419}

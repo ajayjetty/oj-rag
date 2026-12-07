@@ -245,6 +245,9 @@ def cmd_run(args):
         done = {r["id"] for r in good}
     model = Model(args.model)
     corpus = BaselineCorpus(args.corpus) if args.system == "baseline" else Corpus(args.corpus)
+    if args.system != "baseline":
+        corpus.entities_file = args.entities      # docs/ENTITIES.md (None: not used)
+        corpus.ontology_file = args.ontology      # docs/ONTOLOGY.md (None: not used)
     for q in load_questions(args.split, args.ids, path=args.questions):
         if q["id"] in done:
             continue
@@ -343,6 +346,8 @@ def main():
                            help="standard or enterprise edition (docs/EDITIONS.md); baseline: plain single-agent RAG")
             s.add_argument("--out", required=True)
             s.add_argument("--pause", type=float, default=1.0, help="seconds between questions (keeps load low)")
+            s.add_argument("--entities", default=None, help="reviewed entities file to show the router")
+            s.add_argument("--ontology", default=None, help="reviewed ontology file to show the router")
     s = sub.add_parser("score")
     s.add_argument("--out", required=True)
     s.add_argument("--scorer", default="v1", choices=["v1", "v2", "v3"])

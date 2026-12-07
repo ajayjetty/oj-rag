@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0 (2026-12-07)
+- Enterprise-standard documents: docs/LAYERS.md, EVALUATION.md, COST.md, DEPLOY.md, SCALING.md, with `tests/test_docs.py` checking their figures against stored results (`eval/doc_figures.py`) and their files, commands and flags against the code.
+- Free scaling measurement at 1x to 20x (`eval/scaling.py`, `eval/scaling_prompts.py`).
+- `eval/answers.py run --entities --ontology`; the entities-and-ontology paid run written, not run (eval/layers-check/README.md).
+- 56 free tests.
+
 ## 0.14.0 (2026-12-07)
 - Stored index (`ojrag index`, `--index-dir`): manifest with SHA-256 per file, parsed files stored by content hash, search features stored per text piece and search-model id; only changed files are parsed and only changed pieces computed; a model change recomputes all; removed files marked, never deleted. docs/FRESHNESS.md.
 - Every evidence item names its file's version (SHA-256 prefix); `ojrag ask` prints it.

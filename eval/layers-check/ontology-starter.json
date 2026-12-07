@@ -1,0 +1,1004 @@
+{
+ "about": "Reviewed ontology. Experts set status to confirmed or rejected, and may add label, definition and synonyms to any item. Regenerating never overwrites these fields.",
+ "items": {
+  "term:Invoice": {
+   "kind": "term",
+   "name": "Invoice",
+   "examples": [],
+   "found_in": [
+    "accounts/register.csv",
+    "erp/online-retail-2009-12-01.csv"
+   ],
+   "status": "proposed"
+  },
+  "type:code:INV": {
+   "kind": "type",
+   "name": "INV code",
+   "examples": [
+    "INV-1001",
+    "INV-1002",
+    "INV-1003",
+    "INV-1004",
+    "INV-1005"
+   ],
+   "found_in": [
+    "accounts/register.csv"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Invoice": {
+   "kind": "type",
+   "name": "Invoice",
+   "examples": [
+    "INV-1001"
+   ],
+   "found_in": [
+    "accounts/register.csv"
+   ],
+   "status": "proposed"
+  },
+  "term:Customer": {
+   "kind": "term",
+   "name": "Customer",
+   "examples": [],
+   "found_in": [
+    "accounts/register.csv"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Customer": {
+   "kind": "type",
+   "name": "Customer",
+   "examples": [
+    "Made-up Builders Ltd"
+   ],
+   "found_in": [
+    "accounts/register.csv"
+   ],
+   "status": "proposed"
+  },
+  "relation:Invoice|Customer": {
+   "kind": "relation",
+   "name": "Invoice with Customer",
+   "examples": [],
+   "found_in": [
+    "accounts/register.csv"
+   ],
+   "status": "proposed",
+   "of": "Invoice",
+   "to": "Customer"
+  },
+  "term:Email": {
+   "kind": "term",
+   "name": "Email",
+   "examples": [],
+   "found_in": [
+    "accounts/register.csv"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Email": {
+   "kind": "type",
+   "name": "Email",
+   "examples": [
+    "accounts@example.com"
+   ],
+   "found_in": [
+    "accounts/register.csv"
+   ],
+   "status": "proposed"
+  },
+  "relation:Invoice|Email": {
+   "kind": "relation",
+   "name": "Invoice with Email",
+   "examples": [],
+   "found_in": [
+    "accounts/register.csv"
+   ],
+   "status": "proposed",
+   "of": "Invoice",
+   "to": "Email"
+  },
+  "term:Issued": {
+   "kind": "term",
+   "name": "Issued",
+   "examples": [],
+   "found_in": [
+    "accounts/register.csv"
+   ],
+   "status": "proposed"
+  },
+  "term:Due": {
+   "kind": "term",
+   "name": "Due",
+   "examples": [],
+   "found_in": [
+    "accounts/register.csv"
+   ],
+   "status": "proposed"
+  },
+  "term:Owed (USD)": {
+   "kind": "term",
+   "name": "Owed (USD)",
+   "examples": [],
+   "found_in": [
+    "accounts/register.csv"
+   ],
+   "status": "proposed"
+  },
+  "attr:Invoice|Owed (USD)": {
+   "kind": "attribute",
+   "name": "Invoice has Owed (USD)",
+   "examples": [],
+   "found_in": [
+    "accounts/register.csv"
+   ],
+   "status": "proposed",
+   "of": "Invoice",
+   "attribute": "Owed (USD)"
+  },
+  "term:Paid": {
+   "kind": "term",
+   "name": "Paid",
+   "examples": [],
+   "found_in": [
+    "accounts/register.csv"
+   ],
+   "status": "proposed"
+  },
+  "type:code:BW": {
+   "kind": "type",
+   "name": "BW code",
+   "examples": [
+    "BW-2003",
+    "BW-1005",
+    "BW-1001",
+    "BW-1002",
+    "BW-1003"
+   ],
+   "found_in": [
+    "email/2026-10-20-brindlewick-coupling-quote.eml",
+    "purchasing-share/2-stock-export-quorrin.xlsx",
+    "supplier-portal/1-price-list-brindlewick.pdf",
+    "supplier-portal/3-price-survey.pdf",
+    "supplier-portal/4-price-list-brindlewick-november.pdf",
+    "supplier-portal/6-half-scanned-price-list.pdf"
+   ],
+   "status": "proposed"
+  },
+  "type:code:PV": {
+   "kind": "type",
+   "name": "PV code",
+   "examples": [
+    "PV-702",
+    "PV-700",
+    "PV-701",
+    "PV-703"
+   ],
+   "found_in": [
+    "email/2026-10-27-pellham-voss-gate-valve.eml",
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "type:code:QH": {
+   "kind": "type",
+   "name": "QH code",
+   "examples": [
+    "QH-0104",
+    "QH-0301",
+    "QH-0101",
+    "QH-0102",
+    "QH-0201"
+   ],
+   "found_in": [
+    "email/2026-11-12-quorrin-price-correction.eml",
+    "purchasing-share/2-stock-export-quorrin.xlsx",
+    "purchasing-share/8-price-update.csv"
+   ],
+   "status": "proposed"
+  },
+  "term:StockCode": {
+   "kind": "term",
+   "name": "StockCode",
+   "examples": [],
+   "found_in": [
+    "erp/online-retail-2009-12-01.csv"
+   ],
+   "status": "proposed"
+  },
+  "term:Description": {
+   "kind": "term",
+   "name": "Description",
+   "examples": [],
+   "found_in": [
+    "erp/online-retail-2009-12-01.csv"
+   ],
+   "status": "proposed"
+  },
+  "term:Quantity": {
+   "kind": "term",
+   "name": "Quantity",
+   "examples": [],
+   "found_in": [
+    "erp/online-retail-2009-12-01.csv"
+   ],
+   "status": "proposed"
+  },
+  "term:InvoiceDate": {
+   "kind": "term",
+   "name": "InvoiceDate",
+   "examples": [],
+   "found_in": [
+    "erp/online-retail-2009-12-01.csv"
+   ],
+   "status": "proposed"
+  },
+  "term:Price": {
+   "kind": "term",
+   "name": "Price",
+   "examples": [],
+   "found_in": [
+    "erp/online-retail-2009-12-01.csv"
+   ],
+   "status": "proposed"
+  },
+  "term:Customer ID": {
+   "kind": "term",
+   "name": "Customer ID",
+   "examples": [],
+   "found_in": [
+    "erp/online-retail-2009-12-01.csv"
+   ],
+   "status": "proposed"
+  },
+  "term:Country": {
+   "kind": "term",
+   "name": "Country",
+   "examples": [],
+   "found_in": [
+    "erp/online-retail-2009-12-01.csv",
+    "finance/daily-sales-2009-12-01.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Country": {
+   "kind": "type",
+   "name": "Country",
+   "examples": [
+    "United Kingdom"
+   ],
+   "found_in": [
+    "erp/online-retail-2009-12-01.csv",
+    "finance/daily-sales-2009-12-01.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "term:Activity / Invoices": {
+   "kind": "term",
+   "name": "Activity / Invoices",
+   "examples": [],
+   "found_in": [
+    "finance/daily-sales-2009-12-01.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "attr:Country|Activity / Invoices": {
+   "kind": "attribute",
+   "name": "Country has Activity / Invoices",
+   "examples": [],
+   "found_in": [
+    "finance/daily-sales-2009-12-01.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Country",
+   "attribute": "Activity / Invoices"
+  },
+  "term:Activity / Lines": {
+   "kind": "term",
+   "name": "Activity / Lines",
+   "examples": [],
+   "found_in": [
+    "finance/daily-sales-2009-12-01.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "attr:Country|Activity / Lines": {
+   "kind": "attribute",
+   "name": "Country has Activity / Lines",
+   "examples": [],
+   "found_in": [
+    "finance/daily-sales-2009-12-01.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Country",
+   "attribute": "Activity / Lines"
+  },
+  "term:Value (GBP) / Sales": {
+   "kind": "term",
+   "name": "Value (GBP) / Sales",
+   "examples": [],
+   "found_in": [
+    "finance/daily-sales-2009-12-01.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "attr:Country|Value (GBP) / Sales": {
+   "kind": "attribute",
+   "name": "Country has Value (GBP) / Sales",
+   "examples": [],
+   "found_in": [
+    "finance/daily-sales-2009-12-01.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Country",
+   "attribute": "Value (GBP) / Sales"
+  },
+  "term:Value (GBP) / Returns": {
+   "kind": "term",
+   "name": "Value (GBP) / Returns",
+   "examples": [],
+   "found_in": [
+    "finance/daily-sales-2009-12-01.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "attr:Country|Value (GBP) / Returns": {
+   "kind": "attribute",
+   "name": "Country has Value (GBP) / Returns",
+   "examples": [],
+   "found_in": [
+    "finance/daily-sales-2009-12-01.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Country",
+   "attribute": "Value (GBP) / Returns"
+  },
+  "term:Value (GBP) / Net": {
+   "kind": "term",
+   "name": "Value (GBP) / Net",
+   "examples": [],
+   "found_in": [
+    "finance/daily-sales-2009-12-01.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "attr:Country|Value (GBP) / Net": {
+   "kind": "attribute",
+   "name": "Country has Value (GBP) / Net",
+   "examples": [],
+   "found_in": [
+    "finance/daily-sales-2009-12-01.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Country",
+   "attribute": "Value (GBP) / Net"
+  },
+  "type:code:MSA": {
+   "kind": "type",
+   "name": "MSA code",
+   "examples": [
+    "MSA-001",
+    "MSA-002",
+    "MSA-003"
+   ],
+   "found_in": [
+    "legal/msa-001.txt",
+    "legal/msa-002.txt",
+    "legal/msa-003.txt"
+   ],
+   "status": "proposed"
+  },
+  "term:Supplier Onboarding Policy": {
+   "kind": "term",
+   "name": "Supplier Onboarding Policy",
+   "examples": [],
+   "found_in": [
+    "policies/supplier-onboarding-policy-v1.docx",
+    "policies/supplier-onboarding-policy-v2.docx"
+   ],
+   "status": "proposed"
+  },
+  "term:1. Scope": {
+   "kind": "term",
+   "name": "1. Scope",
+   "examples": [],
+   "found_in": [
+    "policies/supplier-onboarding-policy-v1.docx",
+    "policies/supplier-onboarding-policy-v2.docx"
+   ],
+   "status": "proposed"
+  },
+  "term:2. Payment terms": {
+   "kind": "term",
+   "name": "2. Payment terms",
+   "examples": [],
+   "found_in": [
+    "policies/supplier-onboarding-policy-v1.docx",
+    "policies/supplier-onboarding-policy-v2.docx"
+   ],
+   "status": "proposed"
+  },
+  "term:3. Insurance": {
+   "kind": "term",
+   "name": "3. Insurance",
+   "examples": [],
+   "found_in": [
+    "policies/supplier-onboarding-policy-v1.docx",
+    "policies/supplier-onboarding-policy-v2.docx"
+   ],
+   "status": "proposed"
+  },
+  "term:4. Price increases": {
+   "kind": "term",
+   "name": "4. Price increases",
+   "examples": [],
+   "found_in": [
+    "policies/supplier-onboarding-policy-v1.docx",
+    "policies/supplier-onboarding-policy-v2.docx"
+   ],
+   "status": "proposed"
+  },
+  "term:5. Approval limits": {
+   "kind": "term",
+   "name": "5. Approval limits",
+   "examples": [],
+   "found_in": [
+    "policies/supplier-onboarding-policy-v1.docx",
+    "policies/supplier-onboarding-policy-v2.docx"
+   ],
+   "status": "proposed"
+  },
+  "term:6. Review": {
+   "kind": "term",
+   "name": "6. Review",
+   "examples": [],
+   "found_in": [
+    "policies/supplier-onboarding-policy-v1.docx"
+   ],
+   "status": "proposed"
+  },
+  "term:Annual spend": {
+   "kind": "term",
+   "name": "Annual spend",
+   "examples": [],
+   "found_in": [
+    "policies/supplier-onboarding-policy-v1.docx",
+    "policies/supplier-onboarding-policy-v2.docx"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Annual spend": {
+   "kind": "type",
+   "name": "Annual spend",
+   "examples": [
+    "Up to $50,000"
+   ],
+   "found_in": [
+    "policies/supplier-onboarding-policy-v1.docx",
+    "policies/supplier-onboarding-policy-v2.docx"
+   ],
+   "status": "proposed"
+  },
+  "term:Approver": {
+   "kind": "term",
+   "name": "Approver",
+   "examples": [],
+   "found_in": [
+    "policies/supplier-onboarding-policy-v1.docx",
+    "policies/supplier-onboarding-policy-v2.docx"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Approver": {
+   "kind": "type",
+   "name": "Approver",
+   "examples": [
+    "Purchasing Manager"
+   ],
+   "found_in": [
+    "policies/supplier-onboarding-policy-v1.docx",
+    "policies/supplier-onboarding-policy-v2.docx"
+   ],
+   "status": "proposed"
+  },
+  "relation:Annual spend|Approver": {
+   "kind": "relation",
+   "name": "Annual spend with Approver",
+   "examples": [],
+   "found_in": [
+    "policies/supplier-onboarding-policy-v1.docx",
+    "policies/supplier-onboarding-policy-v2.docx"
+   ],
+   "status": "proposed",
+   "of": "Annual spend",
+   "to": "Approver"
+  },
+  "term:6. Sanctions screening": {
+   "kind": "term",
+   "name": "6. Sanctions screening",
+   "examples": [],
+   "found_in": [
+    "policies/supplier-onboarding-policy-v2.docx"
+   ],
+   "status": "proposed"
+  },
+  "term:Item No.": {
+   "kind": "term",
+   "name": "Item No.",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Item No.": {
+   "kind": "type",
+   "name": "Item No.",
+   "examples": [
+    "QH-0101"
+   ],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "term:Item": {
+   "kind": "term",
+   "name": "Item",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Item": {
+   "kind": "type",
+   "name": "Item",
+   "examples": [
+    "Self-tapping screw 4.2 x 19"
+   ],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "relation:Item No.|Item": {
+   "kind": "relation",
+   "name": "Item No. with Item",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Item No.",
+   "to": "Item"
+  },
+  "term:Qty/Pack": {
+   "kind": "term",
+   "name": "Qty/Pack",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "attr:Item No.|Qty/Pack": {
+   "kind": "attribute",
+   "name": "Item No. has Qty/Pack",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Item No.",
+   "attribute": "Qty/Pack"
+  },
+  "term:Net $": {
+   "kind": "term",
+   "name": "Net $",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "attr:Item No.|Net $": {
+   "kind": "attribute",
+   "name": "Item No. has Net $",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Item No.",
+   "attribute": "Net $"
+  },
+  "term:Wt (lbs)": {
+   "kind": "term",
+   "name": "Wt (lbs)",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "attr:Item No.|Wt (lbs)": {
+   "kind": "attribute",
+   "name": "Item No. has Wt (lbs)",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Item No.",
+   "attribute": "Wt (lbs)"
+  },
+  "term:Ships in": {
+   "kind": "term",
+   "name": "Ships in",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Ships in": {
+   "kind": "type",
+   "name": "Ships in",
+   "examples": [
+    "2 days"
+   ],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "relation:Item No.|Ships in": {
+   "kind": "relation",
+   "name": "Item No. with Ships in",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Item No.",
+   "to": "Ships in"
+  },
+  "term:Avail?": {
+   "kind": "term",
+   "name": "Avail?",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Avail?": {
+   "kind": "type",
+   "name": "Avail?",
+   "examples": [
+    "Y"
+   ],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "relation:Item No.|Avail?": {
+   "kind": "relation",
+   "name": "Item No. with Avail?",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Item No.",
+   "to": "Avail?"
+  },
+  "term:Notes": {
+   "kind": "term",
+   "name": "Notes",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Notes": {
+   "kind": "type",
+   "name": "Notes",
+   "examples": [
+    "Min order 10 packs"
+   ],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "relation:Item No.|Notes": {
+   "kind": "relation",
+   "name": "Item No. with Notes",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/2-stock-export-quorrin.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Item No.",
+   "to": "Notes"
+  },
+  "term:Item / Code": {
+   "kind": "term",
+   "name": "Item / Code",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Item / Code": {
+   "kind": "type",
+   "name": "Item / Code",
+   "examples": [
+    "PV-700"
+   ],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "term:Item / Name": {
+   "kind": "term",
+   "name": "Item / Name",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Item / Name": {
+   "kind": "type",
+   "name": "Item / Name",
+   "examples": [
+    "Ball valve 15 mm"
+   ],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "relation:Item / Code|Item / Name": {
+   "kind": "relation",
+   "name": "Item / Code with Item / Name",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Item / Code",
+   "to": "Item / Name"
+  },
+  "term:Pack / Qty": {
+   "kind": "term",
+   "name": "Pack / Qty",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "attr:Item / Code|Pack / Qty": {
+   "kind": "attribute",
+   "name": "Item / Code has Pack / Qty",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Item / Code",
+   "attribute": "Pack / Qty"
+  },
+  "term:Pack / Weight (kg)": {
+   "kind": "term",
+   "name": "Pack / Weight (kg)",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "attr:Item / Code|Pack / Weight (kg)": {
+   "kind": "attribute",
+   "name": "Item / Code has Pack / Weight (kg)",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Item / Code",
+   "attribute": "Pack / Weight (kg)"
+  },
+  "term:Price / Each (USD)": {
+   "kind": "term",
+   "name": "Price / Each (USD)",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "attr:Item / Code|Price / Each (USD)": {
+   "kind": "attribute",
+   "name": "Item / Code has Price / Each (USD)",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Item / Code",
+   "attribute": "Price / Each (USD)"
+  },
+  "term:Price / Terms": {
+   "kind": "term",
+   "name": "Price / Terms",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "type:column:Price / Terms": {
+   "kind": "type",
+   "name": "Price / Terms",
+   "examples": [
+    "net"
+   ],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "relation:Item / Code|Price / Terms": {
+   "kind": "relation",
+   "name": "Item / Code with Price / Terms",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Item / Code",
+   "to": "Price / Terms"
+  },
+  "term:Delivery / Weeks": {
+   "kind": "term",
+   "name": "Delivery / Weeks",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed"
+  },
+  "attr:Item / Code|Delivery / Weeks": {
+   "kind": "attribute",
+   "name": "Item / Code has Delivery / Weeks",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/7-quote-merged-headers.xlsx"
+   ],
+   "status": "proposed",
+   "of": "Item / Code",
+   "attribute": "Delivery / Weeks"
+  },
+  "term:sku": {
+   "kind": "term",
+   "name": "sku",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/8-price-update.csv"
+   ],
+   "status": "proposed"
+  },
+  "type:column:sku": {
+   "kind": "type",
+   "name": "sku",
+   "examples": [
+    "QH-0101"
+   ],
+   "found_in": [
+    "purchasing-share/8-price-update.csv"
+   ],
+   "status": "proposed"
+  },
+  "term:description": {
+   "kind": "term",
+   "name": "description",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/8-price-update.csv"
+   ],
+   "status": "proposed"
+  },
+  "type:column:description": {
+   "kind": "type",
+   "name": "description",
+   "examples": [
+    "Self-tapping screw 4.2 x 19"
+   ],
+   "found_in": [
+    "purchasing-share/8-price-update.csv"
+   ],
+   "status": "proposed"
+  },
+  "relation:sku|description": {
+   "kind": "relation",
+   "name": "sku with description",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/8-price-update.csv"
+   ],
+   "status": "proposed",
+   "of": "sku",
+   "to": "description"
+  },
+  "term:price_usd_each": {
+   "kind": "term",
+   "name": "price_usd_each",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/8-price-update.csv"
+   ],
+   "status": "proposed"
+  },
+  "attr:sku|price_usd_each": {
+   "kind": "attribute",
+   "name": "sku has price_usd_each",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/8-price-update.csv"
+   ],
+   "status": "proposed",
+   "of": "sku",
+   "attribute": "price_usd_each"
+  },
+  "term:terms": {
+   "kind": "term",
+   "name": "terms",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/8-price-update.csv"
+   ],
+   "status": "proposed"
+  },
+  "type:column:terms": {
+   "kind": "type",
+   "name": "terms",
+   "examples": [
+    "net"
+   ],
+   "found_in": [
+    "purchasing-share/8-price-update.csv"
+   ],
+   "status": "proposed"
+  },
+  "relation:sku|terms": {
+   "kind": "relation",
+   "name": "sku with terms",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/8-price-update.csv"
+   ],
+   "status": "proposed",
+   "of": "sku",
+   "to": "terms"
+  },
+  "term:as_of": {
+   "kind": "term",
+   "name": "as_of",
+   "examples": [],
+   "found_in": [
+    "purchasing-share/8-price-update.csv"
+   ],
+   "status": "proposed"
+  }
+ }
+}

@@ -6,7 +6,7 @@ Word policies, spreadsheets with merged headings and subtotal rows, CSV exports,
 and scans. It answers from text by searching it, and from tables by querying them, so a total over thousands
 of rows is exact.
 
-Open source (MIT) from OpenJetty. Version 0.14.0. Private repository until the owner says publish.
+Open source (MIT) from OpenJetty. Version 0.15.0. Private repository until the owner says publish.
 
 ## Results, failures first
 
@@ -165,7 +165,7 @@ Checked: install with `[model]` on Python 3.12.8 (macOS); the free commands from
 python3 -m unittest discover -s tests
 ```
 
-51 free checks (no key, no network), among them: every test file is read; bad files never stop the rest;
+56 free checks (no key, no network), including checks that every figure, file, command and flag the documents name matches the stored results and the code, among them: every test file is read; bad files never stop the rest;
 SELECT is the only statement the store runs; merged headers are joined; "TBD" stays "not a number"; sums are
 exact; the scorer gives the answer key full marks.
 
@@ -190,14 +190,17 @@ Repeats the free search measurement in METRICS.md; results are identical on ever
 | [docs/FRESHNESS.md](docs/FRESHNESS.md) | The stored index: only changed files and text re-read; file versions in answers |
 | [docs/CONNECTORS.md](docs/CONNECTORS.md) | Database and SharePoint connectors, how they stay read-only, live-test steps |
 | [docs/INSTALL.md](docs/INSTALL.md) | Installing for a team or company |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | What runs where; own server, own key; sovereign mode (not built) |
+| [docs/LAYERS.md](docs/LAYERS.md) | Every layer of the enterprise standard: how, why, what was rejected |
+| [docs/EVALUATION.md](docs/EVALUATION.md) | Golden sets, the rules, every test, results with failures first |
+| [docs/COST.md](docs/COST.md) | Measured cost per question and per step, and what cuts it |
+| [docs/SCALING.md](docs/SCALING.md) | Measured growth at 1x to 20x, and what breaks first |
 | [docs/DESIGN-CHOICES.md](docs/DESIGN-CHOICES.md) | Why each choice, in plain words |
 | [docs/CODE-REVIEW-2026-12-06.md](docs/CODE-REVIEW-2026-12-06.md) | The whole-repository review and its fixes |
 | [eval/README.md](eval/README.md), [eval/fresh2/README.md](eval/fresh2/README.md) | The question sets and how they were made |
 | [corpus/SOURCES.md](corpus/SOURCES.md) | Test files and their licences |
 | [CHANGELOG.md](CHANGELOG.md), [STATUS.md](STATUS.md) | Version history and where things stand |
 
-Not written yet (required by the OpenJetty enterprise standard): LAYERS, EVALUATION, COST, DEPLOY and SCALING
-documents.
 
 ## Licence and contact
 

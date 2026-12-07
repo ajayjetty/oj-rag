@@ -3,7 +3,7 @@ from setuptools import setup
 
 setup(
     name="oj-rag",
-    version="0.14.0",
+    version="0.15.0",
     description="Multi-agent retrieval over messy company files: documents, scans, spreadsheets, CSVs and email, with cited answers.",
     long_description=open("README.md", encoding="utf-8").read(),
     long_description_content_type="text/markdown",
