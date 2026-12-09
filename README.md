@@ -202,6 +202,19 @@ Repeats the free search measurement in METRICS.md; results are identical on ever
 | [CHANGELOG.md](CHANGELOG.md), [STATUS.md](STATUS.md) | Version history and where things stand |
 
 
+## Learn more
+
+On openjetty.ai, by Ajay Jetty:
+
+- [How OJ RAG works: architecture, recorded answers and every result](https://www.openjetty.ai/multi-agent-rag)
+
+Blog posts:
+
+- [How I built OJ RAG: a failed test, four fixes, then 32 of 32](https://www.openjetty.ai/blog/how-oj-rag-was-built-multi-agent-rag)
+- [OJ RAG, layer 1: reading messy files and the chunking strategy that won](https://www.openjetty.ai/blog/oj-rag-ingestion-and-chunking)
+- [OJ RAG, layer 3: the table agent, and why sums need SQL](https://www.openjetty.ai/blog/oj-rag-table-agent-typed-storage)
+- [OJ RAG, layer 5: guardrails that flag instead of delete, and a trace for every answer](https://www.openjetty.ai/blog/oj-rag-guardrails-and-run-trace)
+
 ## Licence and contact
 
 MIT. The test corpus mixes MIT files and slices of UCI Online Retail II (CC BY 4.0); see corpus/SOURCES.md.
