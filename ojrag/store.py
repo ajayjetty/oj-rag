@@ -110,7 +110,7 @@ class Store:
                 if ext not in READERS:
                     continue
                 path = os.path.join(dirpath, fn)
-                rel = os.path.relpath(path, self.root)
+                rel = os.path.relpath(path, self.root).replace("\\", "/")
                 seen.add(rel)
                 sha = file_sha256(path)
                 parsed = os.path.join(self.dir, "docs", f"{sha}.json")
