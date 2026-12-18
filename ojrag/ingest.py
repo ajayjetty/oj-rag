@@ -377,5 +377,5 @@ def ingest(root):
             if ext not in READERS:
                 continue
             p = os.path.join(dirpath, fn)
-            docs.append(ingest_one(p, os.path.relpath(p, root)))
+            docs.append(ingest_one(p, os.path.relpath(p, root).replace("\\", "/")))
     return docs
