@@ -218,6 +218,29 @@ class Fix4(unittest.TestCase):
                 self.assertTrue(s["correct"], q["id"])
                 self.assertEqual(s["invented"], [], q["id"])
 
+    def test_malformed_csv_unclosed_quote_flagged_unreadable(self):
+        import csv
+        with tempfile.TemporaryDirectory() as d:
+            broken = os.path.join(d, "broken.csv")
+            with open(broken, "wb") as f:
+                f.write(b'name,amount\r\nAlice,100\r\nBob,"unclosed\r\nCarol,300\r\n')
+            ok = os.path.join(d, "ok.csv")
+            with open(ok, "w", encoding="utf-8", newline="") as f:
+                writer = csv.writer(f)
+                writer.writerow(["name", "amount"])
+                writer.writerow(["Alice", 100])
+                writer.writerow(["Bob", 200])
+            c = Corpus(d)
+            by = {x.file: x for x in c.docs}
+            self.assertIn("broken.csv", by, "broken.csv should still be listed as a doc")
+            self.assertTrue(
+                any(b.unreadable for b in by["broken.csv"].blocks),
+                "broken.csv should be flagged unreadable instead of silently merged",
+            )
+            self.assertFalse(by["broken.csv"].tables, "broken.csv should not produce a merged table")
+            self.assertIn("ok.csv", by, "ok.csv should still be listed as a doc")
+            self.assertTrue(by["ok.csv"].tables, "valid csv should still ingest cleanly")
+
 
 class TraceAndAudit(unittest.TestCase):
     """Run trace with schema checks, and the enterprise audit log (eval/TRACE-AUDIT-CHECK.md)."""

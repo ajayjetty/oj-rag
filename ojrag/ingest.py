@@ -337,7 +337,7 @@ def read_xlsx(path, rel):
 
 def read_csv(path, rel):
     d = Doc(rel, "csv")
-    grid = list(csv.reader(io.StringIO(read_text_file(path), newline="")))
+    grid = list(csv.reader(io.StringIO(read_text_file(path), newline=""), strict=True))
     t = build_table(rel, "csv", grid, {}, lambda i, c: f"row {i+1}, col {col_letter(c)}")
     if t:
         d.tables.append(t)
