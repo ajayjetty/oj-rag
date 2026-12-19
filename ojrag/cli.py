@@ -20,6 +20,13 @@ from .llm import DEFAULT_MODEL, Model
 
 
 def main(argv=None):
+    for _stream in (sys.stdout, sys.stderr):
+        _reconfigure = getattr(_stream, "reconfigure", None)
+        if callable(_reconfigure):
+            try:
+                _reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     p = argparse.ArgumentParser(prog="ojrag", description="Cited answers from a company's own files.")
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("files", "search", "tables", "sql", "ask"):

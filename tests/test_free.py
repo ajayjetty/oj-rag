@@ -218,6 +218,30 @@ class Fix4(unittest.TestCase):
                 self.assertTrue(s["correct"], q["id"])
                 self.assertEqual(s["invented"], [], q["id"])
 
+    def test_utf8_cli_output_does_not_crash_on_windows_console(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            csv_path = os.path.join(d, "unicode_table.csv")
+            with open(csv_path, "w", encoding="utf-8") as f:
+                f.write("Item,Price,Note\n")
+                f.write('Chai,₹50,"यह अच्छा है"\n')
+                f.write('Coffee,$3,"café"\n')
+            env = os.environ.copy()
+            env["PYTHONPATH"] = ROOT
+            env["PYTHONIOENCODING"] = ""
+            env["PYTHONUTF8"] = "0"
+            run_code = (
+                "from ojrag import cli\n"
+                "import sys\n"
+                "sys.exit(cli.main(['tables', '--corpus', " + repr(d) + "]))"
+            )
+            proc = subprocess.run(
+                [sys.executable, "-c", run_code],
+                capture_output=True, text=True, encoding="utf-8", env=env, cwd=ROOT,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertNotIn("UnicodeEncodeError", proc.stderr)
+
 
 class TraceAndAudit(unittest.TestCase):
     """Run trace with schema checks, and the enterprise audit log (eval/TRACE-AUDIT-CHECK.md)."""
