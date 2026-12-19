@@ -370,12 +370,15 @@ def ingest_one(path, rel):
 
 def ingest(root):
     docs = []
+    skipped = []  # (relative path, extension) of files intentionally not indexed
     for dirpath, dirnames, files in sorted(os.walk(root)):
         dirnames[:] = sorted(d for d in dirnames if d != ".ojrag")
         for fn in sorted(files):
             ext = os.path.splitext(fn)[1].lower()
-            if ext not in READERS:
-                continue
             p = os.path.join(dirpath, fn)
-            docs.append(ingest_one(p, os.path.relpath(p, root).replace("\\", "/")))
-    return docs
+            rel = os.path.relpath(p, root).replace("\\", "/")
+            if ext not in READERS:
+                skipped.append((rel, ext))
+                continue
+            docs.append(ingest_one(p, rel))
+    return docs, skipped

@@ -114,7 +114,7 @@ def main():
     out_dir = sys.argv[1]
     os.makedirs(out_dir, exist_ok=True)
     t0 = time.perf_counter()
-    docs = ingest(os.path.join(ROOT, "corpus", "sources"))
+    docs, _skipped = ingest(os.path.join(ROOT, "corpus", "sources"))
     ingest_ms = (time.perf_counter() - t0) * 1000
     qs = [json.loads(l) for l in open(os.path.join(ROOT, "eval", "questions.jsonl")) if l.strip()]
     tune = [q for q in qs if q["split"] == "tune"]

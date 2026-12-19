@@ -190,6 +190,10 @@ def main(argv=None):
             unread = [b.loc for b in d.blocks if b.unreadable]
             print(f"{d.file}: {d.kind}, {len(d.blocks)} text blocks, {len(d.tables)} tables"
                   + (f", unreadable: {', '.join(unread)}" if unread else ""))
+        skipped = getattr(c, "skipped", None) or []
+        if skipped:
+            exts = sorted({ext for _, ext in skipped})
+            print(f"{len(skipped)} unsupported files skipped ({', '.join(exts)})", file=sys.stderr)
         print(f"{len(c.docs)} files read in {c.build_ms:.0f} ms")
     elif a.cmd == "search":
         for i, u in enumerate(c.index.search(a.text, a.mode, a.k), 1):

@@ -32,13 +32,14 @@ class Corpus:
     def __init__(self, root, max_words=100, header="full", docs=None, governance=None, sources=None, store=None):
         t = time.perf_counter()
         self.root = root
+        self.skipped = []
         self.store, self.store_stats = store, None
         if docs is not None:
             self.docs = docs
         elif store is not None:  # stored index: only new or changed files are parsed (docs/FRESHNESS.md)
             self.docs, self.store_stats = store.update()
         else:
-            self.docs = ingest(root)
+            self.docs, self.skipped = ingest(root)
         self.source_permissions = {}  # file -> who it is shared with in its source system (SharePoint)
         if sources:  # connectors (docs/CONNECTORS.md)
             from .connectors import database, sharepoint
@@ -428,7 +429,7 @@ class BaselineCorpus:
     """Plain single-agent RAG: fixed 512-word chunks over everything (tables flattened to text), top 5 by vector."""
 
     def __init__(self, root):
-        self.docs = ingest(root)
+        self.docs, self.skipped = ingest(root)
         self.units = chunk.baseline(self.docs)
         self.index = Index(self.units)
 

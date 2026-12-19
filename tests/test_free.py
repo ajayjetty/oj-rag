@@ -218,6 +218,40 @@ class Fix4(unittest.TestCase):
                 self.assertTrue(s["correct"], q["id"])
                 self.assertEqual(s["invented"], [], q["id"])
 
+    def test_unsupported_extensions_are_reported_as_skipped(self):
+        import io
+        from contextlib import redirect_stderr
+        from ojrag import cli
+        with tempfile.TemporaryDirectory() as d:
+            for fn, content in (("ignored.md", b"# Ignored markdown\r\nToken BETA-2 should not be indexed."),
+                                ("ignored.json", b'{"token":"GAMMA-3"}'),
+                                ("ignored.png", b"\x89PNG\r\n\x1a\n"),
+                                ("ok.txt", b"This is a supported txt file. Token ALPHA-1.")):
+                with open(os.path.join(d, fn), "wb") as f:
+                    f.write(content)
+            buf = io.StringIO()
+            with redirect_stderr(buf):
+                code = cli.main(["files", "--corpus", d])
+            self.assertEqual(code, 0)
+            by = {x.file: x for x in Corpus(d).docs}
+            self.assertIn("ok.txt", by, "supported txt still indexed")
+            for skipped in ("ignored.md", "ignored.json", "ignored.png"):
+                self.assertNotIn(skipped, by, "unsupported extension not indexed")
+            err = buf.getvalue()
+            self.assertIn("unsupported files skipped", err)
+            self.assertIn(".md", err)
+            self.assertIn(".json", err)
+            self.assertIn(".png", err)
+
+        with tempfile.TemporaryDirectory() as d2:
+            with open(os.path.join(d2, "only.txt"), "w", encoding="utf-8") as f:
+                f.write("only supported files here\n")
+            buf = io.StringIO()
+            with redirect_stderr(buf):
+                code = cli.main(["files", "--corpus", d2])
+            self.assertEqual(code, 0)
+            self.assertNotIn("unsupported files skipped", buf.getvalue())
+
 
 class TraceAndAudit(unittest.TestCase):
     """Run trace with schema checks, and the enterprise audit log (eval/TRACE-AUDIT-CHECK.md)."""
