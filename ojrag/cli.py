@@ -11,6 +11,7 @@
 """
 import argparse
 import json
+import os
 import sys
 
 from . import audit, trace
@@ -142,6 +143,12 @@ def main(argv=None):
             sources = json.load(f)
     if a.cmd == "entities" and not a.corpus:
         print("entities list needs --corpus")
+        return 2
+    if not os.path.exists(a.corpus):
+        print(f"corpus folder not found: {a.corpus}", file=sys.stderr)
+        return 2
+    if not os.path.isdir(a.corpus):
+        print(f"corpus path is not a folder: {a.corpus}", file=sys.stderr)
         return 2
     store = None
     if a.cmd == "index" or getattr(a, "index_dir", None):

@@ -219,6 +219,34 @@ class Fix4(unittest.TestCase):
                 self.assertEqual(s["invented"], [], q["id"])
 
 
+    def test_missing_corpus_path_fails_loudly(self):
+        import io
+        from contextlib import redirect_stderr
+        from ojrag import cli
+        with tempfile.TemporaryDirectory() as d:
+            missing = os.path.join(d, "does-not-exist")
+            for cmd in (["files"], ["search", "q"], ["tables"], ["sql", "SELECT 1"], ["index"]):
+                buf = io.StringIO()
+                with redirect_stderr(buf):
+                    code = cli.main(cmd + ["--corpus", missing])
+                self.assertEqual(code, 2, cmd)
+                self.assertIn("corpus folder not found", buf.getvalue(), cmd)
+
+    def test_corpus_path_is_file_fails_loudly(self):
+        import io
+        from contextlib import redirect_stderr
+        from ojrag import cli
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "not-a-dir.txt")
+            with open(path, "w") as f:
+                f.write("not a folder")
+            buf = io.StringIO()
+            with redirect_stderr(buf):
+                code = cli.main(["files", "--corpus", path])
+            self.assertEqual(code, 2)
+            self.assertIn("not a folder", buf.getvalue())
+
+
 class TraceAndAudit(unittest.TestCase):
     """Run trace with schema checks, and the enterprise audit log (eval/TRACE-AUDIT-CHECK.md)."""
 
