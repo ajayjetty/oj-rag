@@ -55,6 +55,30 @@ class Free(unittest.TestCase):
         cols, _ = self.c.run_sql(f'SELECT COUNT(*) AS "n" FROM "{name}" ORDER BY "n"')
         self.assertEqual(cols, ["n"])
 
+    def test_refused_sql_write_prints_one_line_error_without_traceback(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            csv_path = os.path.join(d, "register.csv")
+            with open(csv_path, "w", encoding="utf-8", newline="") as f:
+                f.write("Item,Owed (USD)\n")
+                f.write("A,10\n")
+            env = os.environ.copy()
+            env["PYTHONPATH"] = ROOT
+            run_code = (
+                "from ojrag import cli\n"
+                "import sys\n"
+                "sys.exit(cli.main(['sql', '--corpus', " + repr(d) + ", 'DELETE FROM t0_register_csv']))"
+            )
+            proc = subprocess.run(
+                [sys.executable, "-c", run_code],
+                capture_output=True, text=True, encoding="utf-8", env=env, cwd=ROOT,
+            )
+            out = (proc.stdout or "") + (proc.stderr or "")
+            self.assertEqual(proc.returncode, 1, out)
+            self.assertNotIn("Traceback", out)
+            self.assertIn("not authorized", proc.stderr)
+            self.assertEqual(len(proc.stderr.strip().splitlines()), 1, proc.stderr)
+
     def test_figure_check(self):
         self.assertTrue(figure_in("$1,250.00", "Owed 1,250.00"))
         self.assertFalse(figure_in("$20.08", "$1,204.50 per case of 60"))

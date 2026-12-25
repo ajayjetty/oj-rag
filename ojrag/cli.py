@@ -11,6 +11,7 @@
 """
 import argparse
 import json
+import sqlite3
 import sys
 
 from . import audit, trace
@@ -198,7 +199,11 @@ def main(argv=None):
         for name, text in c.cards.items():
             print(text + "\n")
     elif a.cmd == "sql":
-        cols, rows = c.run_sql(a.text)
+        try:
+            cols, rows = c.run_sql(a.text)
+        except sqlite3.Error as e:
+            print(f"SQL error: {e}", file=sys.stderr)
+            return 1
         print("\t".join(cols))
         for r in rows:
             print("\t".join("" if v is None else str(v) for v in r))
