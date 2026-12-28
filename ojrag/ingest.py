@@ -3,10 +3,12 @@
 No model is used here. Structure is found from layout (merged cells, empty cells, numeric cells, headings),
 never from the meaning of words.
 """
+import contextlib
 import csv
 import email
 import html.parser
 import io
+import logging
 import email.policy
 import os
 import re
@@ -67,19 +69,32 @@ def parse_number(v):
 
 
 # ---------------------------------------------------------------- PDF
+@contextlib.contextmanager
+def _quiet_pypdf():
+    """Silence pypdf's own warning loggers during a parse; ingest_one records unreadable files."""
+    logger = logging.getLogger("pypdf")
+    old = logger.level
+    logger.setLevel(logging.CRITICAL + 1)
+    try:
+        yield
+    finally:
+        logger.setLevel(old)
+
+
 def read_pdf(path, rel):
     d = Doc(rel, "pdf")
-    r = pypdf.PdfReader(path)
-    title = ""
-    for i, page in enumerate(r.pages, 1):
-        text = (page.extract_text() or "").strip()
-        if i == 1 or not title:
-            title = " ".join(text.splitlines()[:2])
-        if not text:
-            d.blocks.append(Block(rel, f"p{i}", f"Page {i} of {rel} has no text layer (a scan). It was not read.",
-                                  doc_title=title, page=i, unreadable=True))
-        else:
-            d.blocks.append(Block(rel, f"p{i}", text, doc_title=title, page=i))
+    with _quiet_pypdf():
+        r = pypdf.PdfReader(path)
+        title = ""
+        for i, page in enumerate(r.pages, 1):
+            text = (page.extract_text() or "").strip()
+            if i == 1 or not title:
+                title = " ".join(text.splitlines()[:2])
+            if not text:
+                d.blocks.append(Block(rel, f"p{i}", f"Page {i} of {rel} has no text layer (a scan). It was not read.",
+                                      doc_title=title, page=i, unreadable=True))
+            else:
+                d.blocks.append(Block(rel, f"p{i}", text, doc_title=title, page=i))
     return d
 
 

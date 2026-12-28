@@ -55,6 +55,31 @@ class Free(unittest.TestCase):
         cols, _ = self.c.run_sql(f'SELECT COUNT(*) AS "n" FROM "{name}" ORDER BY "n"')
         self.assertEqual(cols, ["n"])
 
+    def test_fake_pdf_unreadable_without_parser_noise(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "fake.pdf"), "wb") as f:
+                f.write(b"not a valid pdf")
+            with open(os.path.join(d, "normal.txt"), "w", encoding="utf-8") as f:
+                f.write("hello world")
+            env = os.environ.copy()
+            env["PYTHONPATH"] = ROOT
+            run_code = (
+                "from ojrag import cli\n"
+                "import sys\n"
+                "sys.exit(cli.main(['files', '--corpus', " + repr(d) + "]))"
+            )
+            proc = subprocess.run(
+                [sys.executable, "-c", run_code],
+                capture_output=True, text=True, encoding="utf-8", env=env, cwd=ROOT,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("fake.pdf: pdf, 1 text blocks, 0 tables, unreadable: file", proc.stdout)
+            self.assertIn("normal.txt: text, 1 text blocks, 0 tables", proc.stdout)
+            self.assertNotIn("invalid pdf header", proc.stderr)
+            self.assertNotIn("EOF marker not found", proc.stderr)
+            self.assertEqual(proc.stderr, "")
+
     def test_figure_check(self):
         self.assertTrue(figure_in("$1,250.00", "Owed 1,250.00"))
         self.assertFalse(figure_in("$20.08", "$1,204.50 per case of 60"))
