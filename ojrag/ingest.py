@@ -124,20 +124,30 @@ def read_docx(path, rel):
             grid = [[c.text.strip() for c in row.cells] for row in t.rows]
             if not grid:
                 continue
+            header = 0
+            titles = [title]
+            if len(grid) > 1 and len(grid[0]) == len(t.columns) > 1 and grid[0][0]:
+                # Word repeats a spanning cell at every grid position. Compare the underlying
+                # cell, not its text: separate headers can legitimately have the same name.
+                first = t.rows[0].cells
+                if first[0]._tc is first[-1]._tc:
+                    titles = [s for s in (title, grid[0][0]) if s]
+                    grid[0] = [grid[0][0]]  # print the caption once in the prose block
+                    header = 1
             # A Word table is short: it is both a prose block (so the policy reads whole) and a table.
             buf.append("\n".join(" | ".join(r) for r in grid))
             cols = []
-            for ci, c in enumerate(grid[0]):  # repeated or blank headers kept apart (fix 4, review 3)
+            for ci, c in enumerate(grid[header]):  # repeated or blank headers kept apart (fix 4, review 3)
                 name = c or f"column {ci + 1}"
                 while name in cols:
                     name += " (2)"
                 cols.append(name)
             rows = []
-            for ri, r in enumerate(grid[1:], 2):
+            for ri, r in enumerate(grid[header + 1:], header + 2):
                 rows.append({**{c: {"value": parse_number(v), "text": v, "cell": f"table{tcount} r{ri}c{ci+1}",
                                     "stated": v != ""} for ci, (c, v) in enumerate(zip(cols, r))},
                              "_section": heading, "_row": ri})
-            d.tables.append(Table(rel, f"table{tcount} in '{heading}'", [title], cols, rows))
+            d.tables.append(Table(rel, f"table{tcount} in '{heading}'", titles, cols, rows))
     flush()
     # The doc title line for strategy D: the heading plus the first paragraph (version line), as printed.
     first = next((b.text.split("\n")[0] for b in d.blocks), "")

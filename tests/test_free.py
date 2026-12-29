@@ -156,6 +156,40 @@ class Fix4(unittest.TestCase):
             row = by["dup.docx"].tables[0].rows[0]
             self.assertEqual(sorted(v["text"] for k, v in row.items() if not k.startswith("_")), ["1", "2", "A"])
 
+    def test_docx_merged_title_keeps_original_cell_addresses(self):
+        import docx
+        with tempfile.TemporaryDirectory() as d:
+            doc = docx.Document()
+            doc.add_heading("Shipping policy", level=1)
+            t = doc.add_table(rows=3, cols=3)
+            caption = "Regional Freight Surcharges"
+            t.cell(0, 0).merge(t.cell(0, 2)).text = caption
+            for row, values in zip(t.rows[1:], [["Region", "Code", "Fee"], ["North", "N", "$4.50"]]):
+                for cell, value in zip(row.cells, values):
+                    cell.text = value
+            doc.save(os.path.join(d, "rates.docx"))
+            parsed = Corpus(d).docs[0]
+            table = parsed.tables[0]
+            self.assertEqual(table.columns, ["Region", "Code", "Fee"])
+            self.assertEqual(table.title_rows, ["Shipping policy", caption])
+            self.assertEqual(parsed.blocks[0].text.count(caption), 1)
+            self.assertEqual([r["Region"]["text"] for r in table.rows], ["North"])
+            self.assertEqual(table.rows[0]["_row"], 3)
+            self.assertEqual(table.rows[0]["Fee"]["cell"], "table1 r3c3")
+            self.assertEqual(table.rows[0]["Fee"]["value"], 4.5)
+
+    def test_docx_identical_headers_are_not_a_merged_title(self):
+        import docx
+        with tempfile.TemporaryDirectory() as d:
+            doc = docx.Document()
+            t = doc.add_table(rows=2, cols=2)
+            t.cell(0, 0).text = t.cell(0, 1).text = "Code"
+            t.cell(1, 0).text, t.cell(1, 1).text = "A", "B"
+            doc.save(os.path.join(d, "codes.docx"))
+            table = Corpus(d).docs[0].tables[0]
+            self.assertEqual(table.columns, ["Code", "Code (2)"])
+            self.assertEqual(table.rows[0]["Code (2)"]["cell"], "table1 r2c2")
+
     def test_query_result_carries_table_notes(self):
         res = ask(self.c, "What were total net sales to France on 1 December 2009?", Model(dry_run=True), dry_run=True)
         self.assertIsNotNone(res)  # dry run makes no SQL; check the context builder directly
