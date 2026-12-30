@@ -586,6 +586,44 @@ class SharePointConnector(unittest.TestCase):
                 sharepoint.from_config(entry)
             self.assertIn("OJRAG_SP_S", str(e.exception))
 
+    def test_documents_preserve_sha256_and_evidence_version(self):
+        import hashlib
+        http, _ = self.http()
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as empty:
+            src = self.source(d, http)
+            src.sync()
+            st = src.load_state()
+            docs, _ = src.documents()
+            by_file = {x.file: x for x in docs}
+            expected = {
+                "sharepoint:hr/Policies/leave-policy.txt": hashlib.sha256(self.r["content"]["I1"].encode()).hexdigest(),
+                "sharepoint:hr/Finance/pay-bands.txt": hashlib.sha256(self.r["content"]["I2"].encode()).hexdigest(),
+            }
+            for name, sha in expected.items():
+                self.assertEqual(by_file[name].sha256, sha)
+            self.assertEqual(by_file["sharepoint:hr/Policies/leave-policy.txt"].sha256,
+                             st["files"]["Policies/leave-policy.txt"]["sha256"])
+            # Fallback when state.json lacks a stored sha256
+            st["files"]["Policies/leave-policy.txt"].pop("sha256", None)
+            src.save_state(st)
+            docs_fallback, _ = src.documents()
+            by_file_fb = {x.file: x for x in docs_fallback}
+            self.assertEqual(by_file_fb["sharepoint:hr/Policies/leave-policy.txt"].sha256,
+                             expected["sharepoint:hr/Policies/leave-policy.txt"])
+            # Evidence produced by ask() carries the 12-char file version hash
+            os.environ.update({"OJRAG_SP_T": "tenant-x", "OJRAG_SP_C": "client-x", "OJRAG_SP_S": "secret-x"})
+            try:
+                entry = {"name": "hr", "tenant_id_env": "OJRAG_SP_T", "client_id_env": "OJRAG_SP_C",
+                         "client_secret_env": "OJRAG_SP_S", "site_id": self.r["site_id"], "local_dir": d}
+                c = Corpus(empty, sources={"sharepoint": [entry]})
+                res = ask(c, "What is the annual leave policy?", Model(dry_run=True), dry_run=True)
+                self.assertTrue(res["evidence"])
+                for e in res["evidence"]:
+                    self.assertEqual(e["version"], expected[e["file"]][:12])
+            finally:
+                for k in ("OJRAG_SP_T", "OJRAG_SP_C", "OJRAG_SP_S"):
+                    os.environ.pop(k, None)
+
 
 class Entities(unittest.TestCase):
     """Entity resolution across sources (eval/ENTITIES-CHECK.md)."""

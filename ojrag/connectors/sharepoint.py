@@ -158,6 +158,10 @@ class SharePointSource:
                 d = Doc(name, ext.lstrip("."))
                 d.blocks.append(Block(name, "file", f"{name} could not be read ({type(e).__name__}: {e}).",
                                       unreadable=True))
+            d.sha256 = info.get("sha256") or ""
+            if not d.sha256 and os.path.isfile(path):
+                with open(path, "rb") as f:
+                    d.sha256 = hashlib.sha256(f.read()).hexdigest()
             docs.append(d)
             perms[name] = info.get("permissions", [])
         return docs, perms
