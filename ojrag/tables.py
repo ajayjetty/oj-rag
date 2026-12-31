@@ -51,25 +51,29 @@ def numeric_columns(t):
 
 def load(tables, path=":memory:"):
     con = sqlite3.connect(path)
-    names = []
-    for i, t in enumerate(tables):
-        name = table_name(t, i)
-        nums = numeric_columns(t)
-        cols = sql_columns(t)
-        ddl = ["_section TEXT", "_row INTEGER"]
-        for sc, c in cols:
-            ddl += [f'{q(sc)} {"REAL" if c in nums else "TEXT"}', f'{q(sc + "__text")} TEXT', f'{q(sc + "__cell")} TEXT']
-        con.execute(f'CREATE TABLE "{name}" ({", ".join(ddl)})')
-        for r in t.rows:
-            vals = [r["_section"], r["_row"]]
+    try:
+        names = []
+        for i, t in enumerate(tables):
+            name = table_name(t, i)
+            nums = numeric_columns(t)
+            cols = sql_columns(t)
+            ddl = ["_section TEXT", "_row INTEGER"]
             for sc, c in cols:
-                v = r[c]
-                typed = v["value"] if c in nums else (v["text"] if v["stated"] else None)
-                vals += [typed, v["text"], v["cell"]]
-            con.execute(f'INSERT INTO "{name}" VALUES ({",".join("?" * len(vals))})', vals)
-        names.append(name)
-    con.commit()
-    return con, names
+                ddl += [f'{q(sc)} {"REAL" if c in nums else "TEXT"}', f'{q(sc + "__text")} TEXT', f'{q(sc + "__cell")} TEXT']
+            con.execute(f'CREATE TABLE "{name}" ({", ".join(ddl)})')
+            for r in t.rows:
+                vals = [r["_section"], r["_row"]]
+                for sc, c in cols:
+                    v = r[c]
+                    typed = v["value"] if c in nums else (v["text"] if v["stated"] else None)
+                    vals += [typed, v["text"], v["cell"]]
+                con.execute(f'INSERT INTO "{name}" VALUES ({",".join("?" * len(vals))})', vals)
+            names.append(name)
+        con.commit()
+        return con, names
+    except Exception:
+        con.close()
+        raise
 
 
 def card(t, name):
