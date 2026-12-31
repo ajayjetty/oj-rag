@@ -11,6 +11,7 @@ import json
 import re
 import sqlite3
 import time
+import weakref
 
 from . import chunk
 from .ingest import ingest
@@ -54,11 +55,21 @@ class Corpus:
         self.index = Index(self.units, cache=store.features if store is not None else None)
         self.tables = [t_ for d in self.docs for t_ in d.tables]
         self.con, self.table_names = load(self.tables)
+        self._close_con = weakref.finalize(self, self.con.close)
         self.con.execute("PRAGMA query_only = ON")
         self.schema = schema(self.con)
         lock(self.con)  # fix 4: SELECT only, enforced by SQLite
         self.cards = {n: card(t_, n) for t_, n in zip(self.tables, self.table_names)}
         self.build_ms = (time.perf_counter() - t) * 1000
+
+    def close(self):
+        self._close_con()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
     def restricted_to(self, policy, user):
         """Governance: a corpus built only from the files `user` may read under `policy`. Search, the table

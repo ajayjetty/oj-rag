@@ -793,6 +793,23 @@ class FreshnessAndStore(unittest.TestCase):
             with open(os.path.join(CORPUS, e["file"]), "rb") as f:
                 self.assertEqual(e["version"], hashlib.sha256(f.read()).hexdigest()[:12])
 
+    def test_corpus_closes_sqlite_connection_without_resource_warning(self):
+        import gc
+        import warnings
+        with tempfile.TemporaryDirectory() as empty:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always", ResourceWarning)
+                c = Corpus(empty)
+                del c
+                gc.collect()
+            rw = [w for w in caught if issubclass(w.category, ResourceWarning)]
+            self.assertEqual(rw, [], [str(w.message) for w in rw])
+            with Corpus(empty) as c2:
+                self.assertIsNotNone(c2.con)
+            with self.assertRaises(Exception):
+                c2.con.execute("SELECT 1")
+            c2.close()  # idempotent
+
 
 if __name__ == "__main__":
     unittest.main()
